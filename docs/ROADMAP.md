@@ -104,3 +104,8 @@
 - [x] 88 Softwaretests und lokaler Drei-Shot-Batch mit 9:16/Detail; ältere Jobs behalten 16:9/Standard. ZIP-/Debian-Integrität geprüft.
 - [ ] Audio-/Bild-Renderadapter, echtes Keyframe-Video, Auflösung/Codec/FPS/Seed als getrennte, validierte Features ergänzen.
 - [ ] Echte Wan-GPU-Tests und Windows-/Linux-Installationsprüfung, alle Farm-Worker müssen die neuen Felder verstehen.
+
+## Unified 0.9.0 R1 – einfacher Start & Creator-Workflow
+
+- [x] [#20](https://github.com/derstyle/RenderFarm-Studio/issues/20): Windows-App-Fenster direkt über Edge oder Chrome mit eigenem Browserprofil statt Chrome-Profilauswahl (95 Softwaretests; echter Windows-Praxistest offen).
+- [ ] [#21](https://github.com/derstyle/RenderFarm-Studio/issues/21): Einfacher Gesamtweg Planen → Rendern → Vorschau/Prüfen → Freigabe → Weitergeben/Exportieren → freiwillig Veröffentlichen über autorisierte Social-Konten. Noch nicht als fertige Funktion ausliefern.

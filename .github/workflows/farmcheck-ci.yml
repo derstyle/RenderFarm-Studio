@@ -1,0 +1,37 @@
+name: Farmcheck source and packaging checks
+on:
+  push:
+    branches: [dev/lean-unified-community-20261129]
+    paths:
+      - "experimental/farmcheck/**"
+      - ".github/workflows/farmcheck-ci.yml"
+  pull_request:
+    paths:
+      - "experimental/farmcheck/**"
+      - ".github/workflows/farmcheck-ci.yml"
+jobs:
+  basic-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Unit tests
+        run: python -m unittest discover -s experimental/farmcheck/tests -p test_farmcheck.py -v
+      - name: Compile checks
+        run: python -m py_compile experimental/farmcheck/src/farmcheck.pyw experimental/farmcheck/build_packages.py
+      - name: Package check
+        run: python experimental/farmcheck/build_packages.py
+  linux-gui-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: GUI dependencies
+        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb
+      - name: Virtual display smoke test
+        run: xvfb-run -a python3 experimental/farmcheck/tests/test_gui_mock.py

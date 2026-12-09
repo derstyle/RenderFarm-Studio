@@ -17,8 +17,8 @@ class LifecycleTests(unittest.TestCase):
   text=(ROOT/'app.py').read_text('utf-8')
   self.assertIn('secrets.compare_digest(provided,expected)',text)
  def test_ui_exit_and_startmenu_exit_present(self):
-  self.assertIn('quitRenderFarm()', (ROOT/'web/index.html').read_text())
-  self.assertIn('RenderFarm Studio beenden.lnk', (ROOT/'install.py').read_text())
+  self.assertIn('quitRenderFarm()', (ROOT/'web/index.html').read_text(encoding='utf-8'))
+  self.assertIn('RenderFarm Studio beenden.lnk', (ROOT/'install.py').read_text(encoding='utf-8'))
  def test_control_file_cannot_be_from_browser(self):
-  text=(ROOT/'web/index.html').read_text()
+  text=(ROOT/'web/index.html').read_text(encoding='utf-8')
   self.assertNotIn('X-RenderFarm-Control',text)

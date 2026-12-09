@@ -33,7 +33,7 @@ class UpgradeAllStations085(unittest.TestCase):
             (root/'install_location.json').write_text(json.dumps({'product':'renderfarm-studio','install_dir':str(legacy)}))
             with patch.object(install,'ROOT',root),patch.object(install,'STABLE',root/'app'):
                 where,existing=install.find_target()
-            self.assertEqual(where,legacy);self.assertTrue(existing)
+            self.assertTrue(where.samefile(legacy));self.assertTrue(existing)
 
     def test_project_import_stage_no_job(self):
         with tempfile.TemporaryDirectory() as tmp:

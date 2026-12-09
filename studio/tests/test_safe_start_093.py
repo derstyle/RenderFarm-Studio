@@ -41,6 +41,6 @@ class SafeStart093(unittest.TestCase):
             self.assertTrue(m['hardware_band'] and m['description'] and m['source'].startswith('https://'))
             if m['category']=='voice':self.assertIsNone(m['render_profile']);self.assertIsNone(m['download_gb'])
     def test_ui_has_category_filters_and_manual_start(self):
-        text=(ROOT/'web/index.html').read_text()
+        text=(ROOT/'web/index.html').read_text(encoding='utf-8')
         for id in ('modelTabImage','modelTabVideo','modelTabVoice','sharedRoot'):self.assertIn(f'id="{id}"',text)
         self.assertNotIn('id="comfyAuto"',text)

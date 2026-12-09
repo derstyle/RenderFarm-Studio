@@ -67,7 +67,7 @@ class FarmCommunityTests(unittest.TestCase):
 
 class LocalHTTPTests(unittest.TestCase):
     def test_local_http_auth_gate_and_logout(self):
-        with tempfile.TemporaryDirectory() as temp,patch.object(app,'SESSIONS',Sessions(Path(temp))):
+        with tempfile.TemporaryDirectory() as temp,patch.object(app,'SESSIONS',Sessions(Path(temp))),patch.object(app,'cached_hardware',return_value={'gpu': [], 'ram_gib': 16}):
             srv=ThreadingHTTPServer(('127.0.0.1',0),app.Handler)
             thr=threading.Thread(target=srv.serve_forever,daemon=True);thr.start()
             base=f'http://127.0.0.1:{srv.server_port}'

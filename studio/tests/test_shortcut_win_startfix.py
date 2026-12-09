@@ -15,5 +15,5 @@ class ShortcutRegression(unittest.TestCase):
             install._windows_shortcut(Path('C:/my icon.lnk'),Path('C:/Python/pythonw.exe'),Path('C:/Farm/launcher.pyw'),Path('C:/Farm/app.ico'))
         self.assertIn("$s.Arguments='\"'+$env:RF_SCRIPT+'\"'", captured['script'])
         self.assertNotIn("$s.Arguments='+$env:RF_SCRIPT+'", captured['script'])
-        self.assertEqual(captured['env']['RF_SCRIPT'],'C:/Farm/launcher.pyw')
+        self.assertEqual(captured['env']['RF_SCRIPT'],str(Path('C:/Farm/launcher.pyw')))
 if __name__=='__main__':unittest.main()

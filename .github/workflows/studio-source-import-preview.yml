@@ -1,62 +1,33 @@
-name: RenderFarm Studio | 0.9.3 import and test builds
+name: RenderFarm Studio | Windows + Linux + Source
 on:
   push:
     branches: [main]
     paths:
-      - RenderFarm_Studio_Source_0.9.3.zip
+      - .github/workflows/studio-source-import-preview.yml
       - studio/**
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
 concurrency:
   group: renderfarm-studio-source-preview
   cancel-in-progress: false
 jobs:
   prepare:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     outputs:
       source_commit: ${{ steps.source.outputs.commit }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Import verified original archive once
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify complete Studio source
         id: source
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -d studio ]; then
-            archive=RenderFarm_Studio_Source_0.9.3.zip
-            echo "32e18b452ace3cbc0a780e81aafeb2a9c4f65ed1c1548181b6bb6eb502dfead1  $archive" | sha256sum -c -
-            python3 - <<'PY'
-          import zipfile
-          from pathlib import Path, PurePosixPath
-          root = Path("studio")
-          prefix = "RenderFarm-Studio-0.9.3"
-          with zipfile.ZipFile("RenderFarm_Studio_Source_0.9.3.zip") as z:
-              if z.testzip():
-                  raise SystemExit("Corrupt archive")
-              for item in z.infolist():
-                  p = PurePosixPath(item.filename)
-                  if p.is_absolute() or ".." in p.parts or ".git" in p.parts or not p.parts or p.parts[0] != prefix or "\\" in item.filename or ((item.external_attr >> 16) & 0o170000) == 0o120000:
-                      raise SystemExit(f"Unsafe archive path: {item.filename}")
-                  target = root.joinpath(*p.parts[1:])
-                  if item.is_dir():
-                      target.mkdir(parents=True, exist_ok=True)
-                  else:
-                      target.parent.mkdir(parents=True, exist_ok=True)
-                      target.write_bytes(z.read(item))
-          PY
-            for f in app.py worker.py farm_core.py web/index.html packaging/windows/build_zip.py packaging/linux/build.sh; do
-              test -s "studio/$f"
-            done
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -f studio
-            git rm -- "$archive"
-            git commit -m "Import verified RenderFarm Studio 0.9.3 source"
-            git push origin HEAD:main
-          fi
           for f in app.py worker.py farm_core.py web/index.html packaging/windows/build_zip.py packaging/linux/build.sh; do
             test -s "studio/$f"
           done
@@ -65,11 +36,11 @@ jobs:
     needs: prepare
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.prepare.outputs.source_commit }}
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - name: Studio tests (no system installation)
@@ -78,7 +49,7 @@ jobs:
       - name: Build Windows ZIP
         working-directory: studio
         run: python packaging/windows/build_zip.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: RenderFarm-Studio-0.9.3-Windows-TEST
           path: studio/dist/*.zip
@@ -88,11 +59,11 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.prepare.outputs.source_commit }}
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - name: Studio tests (no system installation)
@@ -101,7 +72,7 @@ jobs:
       - name: Build and verify DEB
         working-directory: studio
         run: bash packaging/linux/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: RenderFarm-Studio-0.9.3-Linux-TEST
           path: studio/dist/*.deb
@@ -111,7 +82,7 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.prepare.outputs.source_commit }}
           persist-credentials: false
@@ -121,7 +92,7 @@ jobs:
           git archive --format=zip --prefix=RenderFarm-Studio-0.9.3/ --output=dist/RenderFarm_Studio_Source_0.9.3.zip HEAD:studio
           git rev-parse HEAD > dist/Source-Commit.txt
           (cd dist && sha256sum *.zip > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: RenderFarm-Studio-0.9.3-Source
           path: dist/

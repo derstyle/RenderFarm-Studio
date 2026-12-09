@@ -1,0 +1,34 @@
+name: "RenderFarm Studio | Release-Guard Selbsttest"
+on:
+  push:
+    branches:
+      - main
+      - feature/github-release-pipeline-20261129
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-release-guard:
+    name: "Guard blockiert unvollstaendige Builds"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: "Release-Guard Tests"
+        run: python -m unittest discover -s tests -p "test_release_guard.py" -v
+      - name: "Ohne echten Studio-Source KEIN erfolgreiches Vollrelease"
+        shell: bash
+        run: |
+          if test -f packaging/studio-release.json; then
+            echo "Manifest vorhanden – die tag-basierte Vollpruefung erfolgt im Release-Workflow."
+          else
+            if python tools/release/guard.py source studio-v0.9.1; then
+              echo "::error::Guard hat unzulaessigen Release ohne Quellstand freigegeben!"
+              exit 1
+            fi
+            echo "OK: Release wurde ohne vollstaendige Hauptversion gesperrt."
+          fi

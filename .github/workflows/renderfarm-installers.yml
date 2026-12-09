@@ -1,0 +1,113 @@
+name: "RenderFarm Studio | Windows + Linux Installer"
+
+# Offizielle Releases entstehen nur aus versionierten Tags.
+# Die VOLLSTAENDIGE Studio-Quelle muss vorher im Repository liegen.
+# Bis dahin scheitert der Guard absichtlich: keine Fake-Installer.
+on:
+  push:
+    tags:
+      - "studio-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-source:
+    name: "Vollversion pruefen (ohne Quelle kein Release)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: "Nur echte Studio-Release-Tags"
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF" == refs/tags/studio-v* ]] || {
+            echo "::error::Build nur von studio-v*-Tags. Keine Teilpakete veroeffentlichen."
+            exit 1
+          }
+      - name: "Vollstaendigen App-Quellcode und Migrationsstand pruefen"
+        run: python tools/release/guard.py source "${{ github.ref_name }}"
+
+  windows:
+    name: "Windows Vollinstaller"
+    needs: validate-source
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: "Windows Installer der Hauptversion bauen"
+        shell: pwsh
+        run: ./packaging/windows/build.ps1
+      - name: "Windows Smoke-Tests"
+        shell: pwsh
+        run: ./packaging/windows/smoke.ps1
+      - name: "Dateiformat und Mindestgroesse pruefen"
+        run: python tools/release/guard.py asset windows dist/RenderFarm-Studio-Setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: renderfarm-windows
+          path: dist/RenderFarm-Studio-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: "Linux .deb Vollinstaller"
+    needs: validate-source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: "Linux Installer der Hauptversion bauen"
+        run: bash packaging/linux/build.sh
+      - name: "Linux Smoke-Tests"
+        run: bash packaging/linux/smoke.sh
+      - name: "DEB-Paketformat und Installationsmetadaten pruefen"
+        run: |
+          python tools/release/guard.py asset linux dist/renderfarm-studio_amd64.deb
+          dpkg-deb --field dist/renderfarm-studio_amd64.deb Package Version Architecture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: renderfarm-linux
+          path: dist/renderfarm-studio_amd64.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  release-draft:
+    name: "Release mit 2 Installern als ENTWURF"
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: renderfarm-*
+          merge-multiple: true
+          path: artifacts
+      - name: "Beide Vollpakete und SHA256 fuer eine Version bereitstellen"
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#studio-v}"
+          test -s artifacts/RenderFarm-Studio-Setup.exe
+          test -s artifacts/renderfarm-studio_amd64.deb
+          mkdir -p release
+          cp artifacts/RenderFarm-Studio-Setup.exe "release/RenderFarm_Studio_Windows_${VERSION}.exe"
+          cp artifacts/renderfarm-studio_amd64.deb "release/RenderFarm_Studio_Linux_${VERSION}_amd64.deb"
+          (cd release && sha256sum *.exe *.deb > SHA256SUMS.txt)
+      - name: "GitHub Release vorbereiten (noch nicht automatisch produktiv freigeben)"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "RenderFarm Studio ${GITHUB_REF_NAME#studio-v}" \
+            --draft --prerelease --generate-notes --verify-tag

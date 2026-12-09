@@ -82,6 +82,16 @@ Für die aktuelle Alpha: **Python 3.10+**, ein installiertes ComfyUI sowie passe
 
 **[Installationsanleitung lesen](docs/INSTALLATION.md)**. Öffentliche Installer werden nach gesonderter Prüfung über **GitHub Releases** angeboten. GitHub selbst ist keine Render-Queue und speichert keine KI-Modellgewichte.
 
+## Ein offizieller Download-Ort fuer Windows und Linux
+
+**[Offizielle Releases / Downloads](https://github.com/derstyle/RenderFarm-Studio/releases)**
+
+Die GitHub-Release-Pipeline soll den vollstaendigen Studio-Quellcode mit **einem Windows-Installer und einem Linux-DEB** pro Version verbinden. Der Quellcode, die Build-Skripte, SHA256-Pruefsummen und die beiden Systempakete muessen zu **derselben** freigegebenen Version gehoeren.
+
+> **Stand 09.12.2026:** Auf GitHub ist **noch kein fertiger Studio-Installer** veroeffentlicht. Die vorhandenen historischen v0.9.0-Pakete und die vollstaendige Hauptanwendungsquelle konnten hier noch nicht sicher uebernommen werden. Ohne diese Dateien wird die Pipeline absichtlich blockiert.
+
+**[Single Source of Truth und Freigabe-Checkliste](docs/SINGLE_SOURCE_OF_TRUTH.md)** · **[Technische Release-Pipeline](docs/INSTALLER_RELEASE_PIPELINE.md)**
+
 ## Gemeinsam besser machen
 
 Neue GPU-Messungen, Linux-/macOS-Tests, Fehlerberichte, Doku-Übersetzungen, nachvollziehbare ComfyUI-Workflows und bessere Nutzerführung sind willkommen.

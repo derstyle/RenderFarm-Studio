@@ -1,0 +1,3 @@
+RENDERFARM STUDIO UNIFIED TEST-ALPHA 0.8.8 | DAMPFRAD LABS
+Debian/Kali/Ubuntu/Mint: passendes .deb-Paket installieren oder INSTALL_LINUX.sh ausfuehren.
+ComfyUI / GPU-Treiber / Modellgewichte separat bereitstellen.

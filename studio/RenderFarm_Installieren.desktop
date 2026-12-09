@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=RenderFarm Studio installieren/aktualisieren
+Exec=sh -c 'cd "$(dirname "$1")" && bash ./INSTALL_LINUX.sh' sh %k
+Terminal=true
+Icon=applications-graphics
+Categories=Graphics;AudioVideo;

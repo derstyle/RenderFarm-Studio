@@ -1,0 +1,652 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><script>document.documentElement.classList.add("rf-booting")</script><meta name="viewport" content="width=device-width, initial-scale=1"><title>RenderFarm Studio · Dampfrad Labs 0.9.3</title><link rel="icon" type="image/png" href="/assets/icon_256.png"><style>
+:root{color-scheme:dark;--bg:#080f1d;--panel:#111e34;--panel2:#14253e;--edge:#2b4263;--cyan:#00e5f5;--violet:#c54cff;--mint:#28e39b;--text:#eaf3ff;--muted:#9ba9c4;--warning:#ffca68;--danger:#ff6f88;--shadow:0 14px 30px #0005}*{box-sizing:border-box}html,body{margin:0;min-height:100%;font:15px/1.45 'Segoe UI',Inter,Arial,sans-serif;background:radial-gradient(ellipse at top right,#18234d 0%,transparent 37%),var(--bg);color:var(--text)}button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.shell{display:grid;grid-template-columns:246px 1fr;min-height:100vh}.aside{background:#090f20;border-right:1px solid #233c5b;padding:20px 15px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px}.brand{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--edge);padding-bottom:13px}.brand img{width:54px;height:54px;border-radius:14px;object-fit:cover}.brand b{font-size:21px;font-weight:760;font-style:italic;letter-spacing:-.8px}.brand b span{color:var(--cyan)}.brand small{display:block;color:var(--muted);letter-spacing:.20em;font-size:10px}.navgroup{font-size:11px;text-transform:uppercase;letter-spacing:.15em;color:#6889ab;padding:0 11px}.nav{display:grid;gap:5px}.nav button{border:1px solid transparent;text-align:left;border-radius:9px;background:transparent;color:#becbdf;padding:13px 12px}.nav button.active{background:linear-gradient(95deg,#0b5269,#1b234e);border-color:#05cbe8;color:#fff;box-shadow:0 0 15px #00dbed25}.nav button:hover{border-color:#3b738a}.asidefooter{margin-top:auto;color:var(--muted);font-size:12px;border-top:1px solid var(--edge);padding-top:14px}.asidefooter button{width:100%;margin-top:10px}.main{min-width:0}.top{height:78px;border-bottom:1px solid var(--edge);display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 30px;background:#0b1426d9;position:sticky;top:0;z-index:5;backdrop-filter:blur(14px)}.top-title{font-weight:730;font-size:19px}.top small{color:var(--muted);display:block;font-size:12px}.top-right{display:flex;align-items:center;gap:12px}.pill{border:1px solid #315e83;border-radius:40px;color:#8feeff;padding:6px 11px;font-size:11px;white-space:nowrap}.pill.warn{color:var(--warning);border-color:#705b2e}.content{padding:26px 30px 45px;max-width:1660px;margin:auto}.page{display:none}.page.active{display:block}.hrow{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:24px}.hrow h1{font-size:24px;margin:0 0 4px;letter-spacing:-.45px}.sub{font-size:13px;color:var(--muted)}.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:22px}.card,.panel{background:linear-gradient(150deg,#13213a,#101a2d);border:1px solid var(--edge);box-shadow:var(--shadow);border-radius:14px}.card{padding:18px}.card label{font-size:12px;color:var(--muted);display:block;margin-bottom:12px}.card strong{font-size:26px;color:#f5fcff}.card small{color:var(--muted);display:block}.panel{padding:20px;margin-bottom:20px}.panel h2{font-size:17px;margin:0 0 15px}.panel h3{font-size:14px;margin:0 0 9px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:19px}.formfield{margin-bottom:14px}.formfield label{display:block;font-size:12px;color:#b7c8dc;margin-bottom:6px}.formfield input,.formfield textarea,.formfield select{width:100%;border:1px solid #37506e;background:#0b1527;color:var(--text);outline:none;padding:11px;border-radius:9px}.formfield textarea{resize:vertical;min-height:105px}.formfield input:focus,.formfield select:focus,.formfield textarea:focus{border-color:var(--cyan)}.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.btn{border:1px solid #377596;background:#16283f;border-radius:9px;color:#e9fcff;padding:10px 15px}.btn.primary{border-color:var(--cyan);background:linear-gradient(100deg,#006d8a,#2b346d);font-weight:700;box-shadow:0 0 14px #00e5f525}.btn.ghost{background:transparent}.btn.danger{border-color:#88465b;color:#ffc4d1}.btn:hover{filter:brightness(1.2)}.gridjob{overflow:auto;max-height:520px}.table{width:100%;border-collapse:collapse;min-width:690px}.table th{text-align:left;color:#a8c5d8;font-size:12px;background:#102238;padding:11px;border-bottom:1px solid #34506d;position:sticky;top:0}.table td{padding:12px 11px;border-bottom:1px solid #243852;color:#d4e4f3;font-size:13px}.tag{border-radius:6px;padding:4px 8px;color:#ffd57a;background:#5f521a50;font-size:11px}.tag.DONE{background:#15544555;color:#4bf0bc}.tag.ERROR{background:#5d233b88;color:#ff8ba0}.tag.RUNNING,.tag.CLAIMED{background:#1c4675;color:#6fe4ff}.tag.CANCELLED{background:#334052;color:#bac6d1}.muted{color:var(--muted)}.well{padding:12px 14px;border-radius:10px;background:#0d1b2b;border:1px solid #29445c}.feature{border:1px solid #304a64;border-radius:10px;padding:16px;min-height:118px}.feature b{color:#daf9fc}.feature p{font-size:12px;color:var(--muted);margin:7px 0}.model-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.model-grid article{padding:13px;border:1px solid #334861;border-radius:10px}.model-grid small{color:#a9bfcb;display:block;margin-top:6px}.docs-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.docs-grid img{width:100%;border-radius:10px;object-fit:cover}.docs-grid button{margin-top:8px}.notice{border-left:3px solid var(--warning);background:#44341930;padding:12px 15px;border-radius:6px;color:#eddfbc;font-size:13px}.line{height:1px;background:#324762;margin:16px 0}.overlay{display:none;position:fixed;inset:0;background:#020611dc;z-index:20;align-items:center;justify-content:center;padding:22px}.overlay.on{display:flex}.setup{width:min(980px,100%);max-height:92vh;overflow:auto;border:1px solid #326a86;border-radius:20px;padding:25px;background:linear-gradient(145deg,#122644,#0c122a);box-shadow:0 0 50px #08a7c525}.setup-header{display:flex;align-items:center;gap:14px}.setup-header img{width:75px;border-radius:18px}.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0}.role{padding:20px;text-align:center;border:1px solid #486181;border-radius:12px;background:#122238;color:#dce9f9}.role.selected{border-color:#00e8f7;background:#064357;box-shadow:0 0 18px #00d9ee36}.role i{display:block;font-style:normal;font-size:29px;margin-bottom:9px}.role b{display:block}.role small{display:block;font-size:12px;color:#acc1d2;margin-top:7px}.setup h2{margin:14px 0 2px}.check-row{display:flex;justify-content:space-between;gap:15px;padding:8px 0;border-bottom:1px solid #2a405c;font-size:13px}.bar{height:6px;border-radius:6px;background:#203f58;overflow:hidden;min-width:80px}.bar>span{display:block;height:100%;background:var(--cyan)}.statusrow{color:var(--muted);padding:6px 0;font-size:12px}.dialog{max-width:920px;width:96vw;background:#101b30;border:1px solid #316484;border-radius:15px;padding:16px;max-height:91vh;overflow:auto}.dialog img{width:100%;height:auto;border-radius:10px}.dialog-close{float:right}.footer-note{font-size:11px;color:#8397b2;margin-top:20px}.mini-alert{margin:10px 0;color:#f8bd6a;font-size:12px}.progressbar{width:100px;height:6px;background:#1d3f54;border-radius:5px;overflow:hidden}.progressbar>div{height:100%;background:#06d7e7}.mark{font-size:11px;color:#53d6c4}.errorbox{color:#ffb5bd;white-space:pre-line}.hide{display:none!important}@media(max-width:1100px){.cards{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.shell{grid-template-columns:190px 1fr}.content{padding:18px}.top{padding:12px 18px}}@media(max-width:720px){.shell{grid-template-columns:1fr}.aside{height:auto;position:static;padding:10px;gap:5px}.brand{display:none}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap}.navgroup,.asidefooter{display:none}.top{position:static;height:auto}.cards,.model-grid,.docs-grid,.roles{grid-template-columns:1fr}.top-right{display:none}.hrow{display:block}}
+
+.model-hub{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.model-hub article{border:1px solid #31506c;border-radius:12px;background:#0e2037;padding:17px;min-width:0}.model-hub article h3{margin:0 0 6px}.model-hub article p{font-size:12px;color:#b0c5d8;line-height:1.5}.model-hub article .actions{justify-content:space-between}.model-hub .price{color:#ffcd70}.model-hub .ready{color:#69f5b7}.model-hub .category{color:#b09cff}.pillmini{display:inline-block;font-size:11px;border:1px solid #436589;border-radius:20px;padding:2px 7px;margin-right:6px}.model-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 18px}.model-tabs button.on{border-color:#0beaff;background:#064c6a}.notice-good{border-left:3px solid #20e6b5;background:#064a3830;padding:12px;border-radius:5px}.field-check{display:flex;gap:8px;align-items:center;font-size:13px}.field-check input{width:auto!important}.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-word}.progressbar.wide{width:100%;height:10px}.model-hub button{margin-top:5px}@media(max-width:760px){.model-hub{grid-template-columns:1fr}}
+.storage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}.provider{background:#0e2037;border:1px solid #31506c;padding:12px;border-radius:10px;min-width:0;overflow-wrap:anywhere}.provider b{display:block}.provider small{display:block;color:#82dfee;margin:3px 0}.provider p{font-size:12px;color:#a9bdd3;margin:5px 0}.page,.panel,.card{min-width:0}button{overflow-wrap:break-word}@media(max-width:720px){.storage-grid{grid-template-columns:1fr}}
+.folderbtn{margin-top:8px;min-width:150px}.systemcheck{margin:16px 0}.top-right{flex-wrap:wrap}.formfield input{max-width:100%}.panel,.setup{min-width:0} @media(max-width:690px){.folderbtn{width:100%}}
+
+/* Community additions: opt-in and visually isolated from the legacy workspaces */
+.lobby-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}.lobby-tabs button{border:1px solid var(--edge);border-radius:10px;padding:11px 15px;background:#12233e;color:#d8ecff}.lobby-tabs button.on{border-color:var(--cyan);background:#0b435a;color:#fff}.farm-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.9fr);gap:19px}.farm-card{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;border:1px solid #354e70;border-radius:12px;padding:16px;margin:10px 0;background:#0b172c}.farm-card>div{min-width:0;flex:1}.farm-card strong{display:block;font-size:16px;overflow-wrap:anywhere}.farm-card small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}.farm-card .btn{flex-shrink:0}.farm-status{font-size:11px;font-weight:750;white-space:nowrap;border-radius:99px;padding:5px 10px;background:#1b3549;border:1px solid #315777;color:#a7deef}.farm-status.READY{color:#65efbc;border-color:#27846b;background:#113728}.farm-status.BUSY{color:#f4d096;border-color:#826e40}.farm-status.OFFLINE,.farm-status.INCOMPATIBLE{color:#f4a7b9;border-color:#703e51}.farm-status.ONLINE_NOT_READY,.farm-status.PAUSED{color:#e4c782}.lobby-field{margin-bottom:12px}.lobby-field label{display:block;font-size:13px;color:#adbfda;margin-bottom:5px}.lobby-field input,.lobby-field select,.lobby-field textarea{width:100%;padding:10px 12px;background:#081426;border:1px solid #36516f;border-radius:9px;color:#edf6ff}.lobby-field textarea{min-height:76px}.lobby-btn-row{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}.lobby-muted{font-size:13px;color:var(--muted);line-height:1.55}.lobby-alert{background:#302330;border-left:3px solid var(--warning);padding:12px 14px;border-radius:8px;color:#e8cba7;margin:15px 0}.chat-stream{max-height:320px;overflow:auto;background:#071323;border:1px solid #314762;border-radius:12px;padding:12px;min-height:150px}.chat-msg{padding:10px 11px;margin:0 0 8px;background:#14233a;border-radius:10px;overflow-wrap:anywhere}.chat-msg strong{font-size:13px;color:#7ee9f4}.chat-msg time{font-size:11px;color:#8295af;margin-left:10px}.chat-msg p{margin:6px 0 0;white-space:pre-wrap;font-size:14px}.chat-write{display:flex;gap:9px;margin-top:12px}.chat-write input{min-width:0;flex:1;border:1px solid #38618c;background:#081627;color:#fff;border-radius:9px;padding:11px}.chat-fab{position:fixed;bottom:22px;right:25px;z-index:15;border:1px solid #39dae7;background:linear-gradient(135deg,#0a7287,#3a2466);color:#fff;border-radius:30px;padding:11px 18px;box-shadow:0 8px 35px #0009}.chat-fab.hide{display:none}.farm-community-head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.farm-community-head .pill{max-width:100%;overflow-wrap:anywhere}@media(max-width:1050px){.farm-layout{grid-template-columns:1fr}}@media(max-width:640px){.farm-card{flex-wrap:wrap}.chat-fab{right:12px;bottom:12px}}
+
+/* Optional account UI: same premium palette, no redesign of existing workspaces */
+.auth-gate{position:fixed;z-index:110;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 80% 5%,#40225e55,transparent 40%),linear-gradient(135deg,#050b17f9,#0b1833fa);padding:22px;overflow:auto}.auth-gate.hidden{display:none}.auth-card{background:linear-gradient(145deg,#142746,#0b182f);border:1px solid #426287;border-radius:22px;padding:30px;width:min(480px,100%);box-shadow:0 25px 95px #000b}.auth-logo{width:70px;height:70px;border-radius:17px;border:1px solid #40d5ee;box-shadow:0 0 22px #4dd0ef4a}.auth-card h1{font-size:27px;margin:14px 0 6px;color:#f1f8ff}.auth-card .tagline{color:#a9bed9;margin:0 0 19px;font-size:14px}.auth-card .auth-field{margin:0 0 13px}.auth-card .auth-field label{display:block;font-size:13px;color:#b8cce7;margin-bottom:6px}.auth-card input[type=text]{width:100%;padding:13px 14px;color:#ecf6ff;background:#081628;border:1px solid #3d5e7f;border-radius:10px;font-size:16px}.auth-provider{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;border-radius:10px;margin:10px 0;padding:12px;border:1px solid #526987;background:#162e4d;color:#f2f9ff;cursor:pointer;font-weight:650;font-size:15px}.auth-provider.primary{background:linear-gradient(100deg,#00cce6,#ab62ed);color:#071224;border:none}.auth-provider:disabled{opacity:.5;cursor:not-allowed}.auth-note{background:#101f37;border-left:3px solid #25d5e8;padding:10px 13px;border-radius:7px;color:#aebfd7;font-size:12px;line-height:1.6}.auth-separator{display:flex;align-items:center;gap:12px;margin:15px 0;color:#849ab9;font-size:12px}.auth-separator:before,.auth-separator:after{content:'';flex:1;height:1px;background:#304665}.auth-remember{display:flex;align-items:center;gap:9px;color:#d4e2f4;font-size:13px;margin:16px 0}.auth-remember input{accent-color:#00dce9}.auth-error{color:#ffacb9;min-height:20px;font-size:13px}.auth-account-label{font-size:12px;color:#92cfe5;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.auth-logout{font-size:12px!important;padding:8px 10px!important}.auth-offline{display:inline-block;color:#9ac7df;font-size:11px;margin-bottom:14px}@media(max-width:520px){.auth-card{padding:22px}.auth-card h1{font-size:23px}.auth-gate{padding:10px}}
+
+/* Premium UX 0.9.0: do not flash login gate while restoring a remembered session. */
+.rf-booting .shell{visibility:hidden}
+.rf-booting #authGate{display:none!important}
+.rf-boot{position:fixed;inset:0;z-index:160;display:flex;align-items:center;justify-content:center;background:#080f1d;color:#eff9ff}
+.rf-boot[hidden]{display:none!important}
+.rf-boot-inner{text-align:center;display:grid;justify-items:center;gap:12px;max-width:360px;padding:30px}
+.rf-boot img{width:83px;border-radius:20px;box-shadow:0 0 30px #1ac5ee44}
+.rf-boot strong{font-size:23px}.rf-boot small{color:#a1b2cc}
+/* Persistent non-modal chat that does not block workspaces or steal keyboard focus. */
+.farm-chat-toggle{position:fixed;right:18px;bottom:18px;z-index:34;padding:12px 18px;border-radius:28px;box-shadow:0 7px 25px #000a,0 0 20px #0ccddb20;max-width:240px}
+.farm-chat-toggle .chat-unread{display:none;border-radius:20px;background:#fa588e;color:#fff;padding:1px 7px;margin-left:6px;font-size:11px}
+.farm-chat-dock{position:fixed;z-index:33;top:95px;right:12px;bottom:75px;width:min(375px,calc(100vw - 24px));border:1px solid #307fa0;background:linear-gradient(160deg,#132641,#091326);border-radius:17px;box-shadow:0 12px 45px #000b;display:flex;flex-direction:column;overflow:hidden}
+.farm-chat-dock.hide{display:none!important}.farm-chat-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px;border-bottom:1px solid #2e4e71}
+.farm-chat-head strong{font-size:15px}.farm-chat-head small{display:block;color:#9cbed3;font-size:11px}
+.farm-chat-stream{padding:13px;flex:1;overflow-y:auto;overscroll-behavior:contain;min-height:0;display:flex;flex-direction:column;gap:9px}
+.farm-chat-msg{padding:9px 11px;border-radius:10px;background:#142740;border:1px solid #2b4263;overflow-wrap:anywhere}
+.farm-chat-msg b{font-size:12px;color:#6de4ef}.farm-chat-msg time{font-size:10px;color:#9bacbf;margin-left:6px}
+.farm-chat-msg p{font-size:13px;margin:4px 0 0;white-space:pre-wrap}
+.farm-chat-foot{padding:12px;border-top:1px solid #2e4e71;display:flex;gap:6px}
+.farm-chat-foot input{flex:1;min-width:0;background:#0a172a;border:1px solid #3e5875;color:#e7f1ff;border-radius:8px;padding:10px}
+.farm-chat-foot button{white-space:nowrap}.farm-chat-status{font-size:11px;color:#aec0d6;padding:0 14px 10px;min-height:18px}
+.farm-chat-dock:focus-within{border-color:#15c6de}
+@media(min-width:1250px){body.rf-chat-open .main{padding-right:390px}body.rf-chat-open .farm-chat-dock{top:90px}body.rf-chat-open .grid2,body.rf-chat-open .model-hub{grid-template-columns:1fr}body.rf-chat-open .cards{grid-template-columns:repeat(2,minmax(0,1fr))}body.rf-chat-open .top{height:auto;min-height:78px;flex-wrap:wrap}}
+@media(max-width:950px){.farm-chat-dock{top:80px;bottom:80px}.farm-chat-toggle{bottom:12px;right:12px}}
+.support-hero{display:flex;align-items:center;gap:18px;justify-content:space-between;background:linear-gradient(100deg,#163149,#251b43);border:1px solid #705a9c;border-radius:14px;padding:15px 20px;margin:0 0 21px;flex-wrap:wrap}
+.support-hero b{color:#fff}.support-hero p{margin:3px 0 0;color:#bac8dc;font-size:12px}.support-hero .btn{white-space:nowrap}
+
+.project-list{display:grid;gap:10px}.project-row{border:1px solid var(--edge);border-radius:11px;padding:12px 14px;background:#0a1a2f;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.project-row small{color:var(--muted);display:block;margin-top:3px}.checklist{display:grid;gap:7px}.checklist-item{padding:10px 13px;border:1px solid #365270;border-radius:10px;background:#0c2136;overflow-wrap:anywhere}.checklist-item strong{font-size:13px}.checklist-item small{display:block;color:#a7bfd8;font-size:12px;margin-top:5px}.checklist-item .good{color:#6eeaba}.checklist-item .todo{color:#ffca68}.compact-update{margin:12px 0;padding:12px;border:1px solid #395a72;border-radius:10px;background:#112840}
+
+.nav-count{font-size:11px;padding:2px 6px;background:#24445d;border-radius:11px;margin-left:8px}.job-filters{margin-bottom:14px}.job-filters select{color:#ecf9ff;background:#0b1527;border:1px solid #365976;border-radius:8px;padding:8px}.job-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:180px}.job-actions .btn{padding:7px 9px;font-size:12px}.job-detail{display:block;max-width:420px;overflow-wrap:anywhere;max-height:95px;overflow:auto}.table td{vertical-align:top}.project-shots{padding:8px 0 4px}.project-shot{padding:7px 0;color:#cddcee;font-size:12px;border-bottom:1px solid #263b53}.project-row{align-items:flex-start}#projectImportPanel{scroll-margin-top:90px}
+
+/* 0.9.0 compact premium system toolbar and sequential-frame controls */
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}
+.top .top-title{font-weight:750}.top-right.compact-controls{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;min-width:0}
+.compact-controls .btn{padding:8px 10px;white-space:nowrap;font-size:12px;border-radius:9px}
+.compact-controls .pill{font-size:11px;padding:6px 8px;white-space:nowrap}
+.compact-controls .support-head{border:1px solid #6d5686;color:#f3d7ff;background:#221b35;font-weight:650}
+.compact-controls .support-head:hover{background:#34264d}
+.sequence-prepare{padding:13px;margin:12px 0;background:#0c2034;border:1px solid #2f526c;border-radius:11px}
+.sequence-prepare b{color:#97e4ed}.sequence-prepare input{max-width:100%}
+.job-detail{max-width:400px}
+@media(max-width:1250px){.top-right.compact-controls{width:100%;justify-content:flex-start}.top{align-items:stretch}.compact-controls .btn{font-size:11px}}
+@media(max-width:650px){.compact-controls .support-head{order:2}.top-right.compact-controls{gap:5px}.compact-controls .btn{padding:7px}}
+/* 0.9.0 control strip: coherent groups, same-height controls; quit remains rightmost. */
+.top{height:auto;min-height:78px;gap:12px}.top>div:first-child{min-width:180px;flex:0 1 255px}
+.top-right.compact-controls{flex:1 1 680px;width:auto;display:flex;gap:7px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.compact-controls .btn,.compact-controls .pill,.compact-controls .auth-account-label{min-height:37px;display:inline-flex;align-items:center;justify-content:center;padding:8px 11px;font-size:12px;line-height:1.2;border-radius:9px;max-width:220px}
+.compact-controls .auth-account-label{font-size:12px;color:#cbe9ff;background:#11213a;border:1px solid #325371;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.compact-controls .head-farm{background:#0c2537;cursor:pointer}.compact-controls .head-version{font-variant-numeric:tabular-nums}
+.compact-controls #quitRenderFarm{font-weight:700}
+@media(max-width:1450px){.top-right.compact-controls{flex-basis:100%;justify-content:flex-end}}
+@media(max-width:720px){.top-right.compact-controls{display:flex;justify-content:flex-start}.compact-controls .btn{flex:0 0 auto}.top{padding:12px}}
+.farm-editor{margin:12px 0;padding:14px;background:#09172b;border:1px solid #36778c;border-radius:12px}.farm-editor.hide{display:none}
+.queue-identity{border:1px solid #315e73;background:#0b2234;border-radius:10px;padding:10px 13px;color:#b8e5e9;font-size:12px;margin:0 0 13px;overflow-wrap:anywhere}
+.queue-identity.warn{border-color:#8b653d;color:#ffda9f}
+.farm-update-overlay{position:fixed;inset:0;z-index:240;background:#020615d9;display:flex;justify-content:center;align-items:center;padding:16px}
+.farm-update-overlay.hide{display:none}.farm-update-dialog{width:min(490px,96vw);padding:25px;border:1px solid #11cce8;border-radius:19px;box-shadow:0 0 80px #00c2e53b;background:linear-gradient(135deg,#122845,#11152f);color:#eaf3ff}
+.farm-update-dialog h2{font-size:25px;line-height:1.2;margin:9px 0}.farm-update-kicker{color:#75f4ff;font-size:11px;font-weight:780;letter-spacing:.13em}.farm-update-dialog p{font-size:14px}
+
+/* Sender Studio – 0.9.0: focused media, input, output hierarchy. */
+.sender-create-head{background:linear-gradient(135deg,#122742,#0d1a32 65%,#191a37);border-color:#37647f}
+.sender-head-row,.sender-output-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.sender-head-row h2{font-size:19px;margin:0 0 4px}
+.sender-head-row .pill{margin-bottom:4px}
+.sender-switch-layout{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
+.sender-switch-title{font-weight:750;font-size:12px;letter-spacing:.03em;color:#abcee2;margin-bottom:8px}
+.sender-switch{display:flex;gap:5px;padding:5px;border:1px solid #33516c;background:#091729;border-radius:12px;min-width:0}
+.sender-tab{flex:1 1 0;min-width:0;min-height:58px;border:1px solid transparent;border-radius:9px;background:transparent;color:#bdcee1;text-align:center;padding:7px 8px;font-size:14px;font-weight:650;overflow-wrap:break-word}
+.sender-tab small{font-size:10px;display:block;color:#879fb6;font-weight:450;margin-top:3px}
+.sender-tab.on{background:linear-gradient(115deg,#006b7b,#1b335f);color:white;border-color:#00d6e8;box-shadow:0 0 15px #00ddeb22}
+.sender-tab.on small{color:#c9e6f4}
+.sender-output-head{border-top:1px solid #304863;padding-top:15px;margin-bottom:10px}
+.sender-output-head b{font-size:14px}
+.sender-output-head small{color:#91aac4;font-size:11px}
+.sender-output-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.sender-output-grid .formfield{margin-bottom:5px}
+.sender-output-note{margin:8px 0 0;font-size:12px;color:#94cddb;line-height:1.5}
+.sender-workspace-grid{grid-template-columns:minmax(0,1.25fr) minmax(285px,.78fr)}
+.sender-workspace-forms{min-width:0}
+.sender-workspace-forms .panel{margin-bottom:0}
+.sender-project-pane .panel{margin-bottom:0}
+.sender-advanced{border:1px solid #2b4461;border-radius:9px;padding:10px 12px;margin-bottom:14px;background:#0c1b30}
+.sender-advanced summary{color:#a6c9df;font-size:12px;cursor:pointer}
+.sender-advanced .formfield{margin:10px 0 0}
+.sender-capability{border-color:#5f597d;background:linear-gradient(115deg,#152139,#191933)}
+.sender-capability h2{color:#dfeaff}
+#senderSequencePane .sequence-prepare{margin:0;padding:0;border:0;background:transparent}
+#senderSequencePane .sequence-prepare>b{display:none}
+#senderWorkspace.sender-unavailable{display:none}
+@media(max-width:1200px){.sender-workspace-grid{grid-template-columns:1fr}}
+@media(max-width:1330px){.sender-output-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:990px){.sender-switch-layout{grid-template-columns:1fr}}
+@media(max-width:620px){.sender-output-grid{grid-template-columns:1fr}.sender-switch{flex-wrap:wrap}.sender-tab{min-width:95px;min-height:50px}.sender-head-row h2{font-size:18px}}
+</style></head><body>
+<div class="rf-boot" id="rfBoot"><div class="rf-boot-inner"><img src="/assets/icon_256.png" alt="RenderFarm Studio"><strong>RenderFarm Studio</strong><small>Dampfrad Labs · Sitzung wird geprüft …</small></div></div>
+<div class="auth-gate" id="authGate" aria-modal="true" role="dialog" aria-labelledby="authTitle">
+ <div class="auth-card">
+  <img class="auth-logo" src="/assets/icon_256.png" alt="RenderFarm Studio">
+  <h1 id="authTitle">Willkommen bei RenderFarm Studio</h1>
+  <p class="tagline">Dampfrad Labs · Deine Farm. Dein Profil. Deine Wahl.</p>
+  <span class="auth-offline">Auch ohne Cloud-Konto nutzbar</span>
+  <div class="auth-field"><label for="localAuthName">Lokales Profil · Anzeigename</label><input id="localAuthName" type="text" maxlength="45" autocomplete="nickname" placeholder="Wie sollen wir dich nennen?" onkeydown="if(event.key==='Enter')loginLocal()"></div>
+  <label class="auth-remember"><input id="authRemember" type="checkbox" checked> Angemeldet bleiben (30 Tage auf diesem Gerät)</label>
+  <button class="auth-provider primary" onclick="loginLocal()">▷ Lokal fortfahren – ohne Internetkonto</button>
+  <div class="auth-separator">oder extern anmelden</div>
+  <button class="auth-provider" id="authGoogle" disabled onclick="loginGoogle()">Mit Google anmelden · Einrichtung erforderlich</button>
+  <button class="auth-provider" disabled title="Erfordert registrierten Apple-Service und HTTPS-Callback">Mit Apple anmelden · Vorbereitung</button>
+  <button class="auth-provider" disabled title="Für spätere Anbieterintegration">Mit GitHub anmelden · Vorbereitung</button>
+  <p class="auth-note" id="authProviderNote">Google benötigt eine registrierte OAuth-App. Apple benötigt einen zusätzlichen HTTPS-Anmeldedienst. Es werden keine fremden Kontodaten an die Farm-Queue weitergegeben.</p>
+  <p id="authError" class="auth-error" role="alert"></p>
+  <p class="lobby-muted">Wichtig: Ein Profil meldet dich in dieser lokalen Anwendung an. Der Beitritt zu einer Farm erfordert weiterhin eine separate Freigabe und Verbindung.</p>
+ </div>
+</div>
+<div class="shell"><aside class="aside"><div class="brand"><img src="/assets/icon_256.png" alt="RenderFarm"><div><b>Render<span>Farm</span></b><small>S T U D I O</small></div></div><div class="navgroup">Arbeitsbereiche</div><nav class="nav" id="nav"><button data-page="sender" class="active">▷ &nbsp;Sender · Projekte</button><button data-page="jobs">▦ &nbsp;Aufträge <span id="navJobCount" class="nav-count">0</span></button><button data-page="worker">▤ &nbsp;Renderstation</button><button data-page="models" onclick="navigate('models')">◈ Modelle &amp; Installation</button>
+<button data-page="farm">◉ &nbsp;Farmen & Community</button><button data-page="tools">▥ &nbsp;Tools &amp; Doku</button><button data-page="settings">⚙ &nbsp;Einstellungen &amp; Speicher</button></nav><div class="asidefooter">Dampfrad Labs · RenderFarm Studio<br><span id="sideRole">Einrichtung ausstehend</span><button class="btn ghost" onclick="openSetup()">⚙ Rolle &amp; Farm konfigurieren</button></div></aside>
+<main class="main"><header class="top"><div><div class="top-title" id="pageTitle">Sender – Übersicht</div><small id="pageSub">Projektsteuerung, Job-Queue und Farm-Übersicht</small></div><div class="top-right compact-controls" aria-label="Konto und Systemsteuerung">
+ <span id="authAccount" class="auth-account-label" title="Aktuelles Profil"></span>
+ <button class="pill head-farm" id="farmState" type="button" onclick="navigate('settings')" title="Farm-Speicher und Verbindung anzeigen">○ Farm prüfen</button>
+ <span class="pill head-version" title="Laufende Programmversion">v0.9.3</span>
+ <button class="btn support-head" onclick="openSupport()" title="Freiwillig Dampfrad Labs unterstützen">☕ Dampfrad Labs</button>
+ <button class="btn ghost" onclick="refresh()" title="Vollständige Ansicht aktualisieren">↻ Aktualisieren</button>
+ <button class="btn ghost" onclick="document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()" title="Vollbild">⛶ Vollbild</button>
+ <button class="btn ghost auth-logout" id="authLogout" onclick="logoutAccount()" style="display:none">Abmelden</button>
+ <button class="btn danger" id="quitRenderFarm" type="button" onclick="quitRenderFarm()" title="RenderFarm-Dienst beenden – laufende Jobs bleiben geschützt">⏻ Beenden</button>
+ </div></header>
+<div class="content"><section class="page active" id="sender"><div class="hrow"><div><h1>Sender · Farm-Übersicht</h1><div class="sub">Aufträge erstellen, verteilen und ihre Ergebnisse verfolgen</div></div><button class="btn primary" onclick="selectSenderMedia('video');selectSenderInput('single');document.getElementById('jobTitle').focus()">＋ Neuen Auftrag erstellen</button></div><div class="cards"><div class="card"><label>Aufträge gesamt</label><strong id="jobTotal">–</strong><small>nur echte lokale/verbundene Farmdaten</small></div><div class="card"><label>Offen / Wartet</label><strong id="jobPending">–</strong><small>noch nicht von Station übernommen</small></div><div class="card"><label>Renderstationen</label><strong id="nodeCount">–</strong><small>gemeldete Stationen (nicht zwingend online)</small></div><div class="card"><label>Fertige Aufträge</label><strong id="jobDone">–</strong><small>bestätigte Ergebnisse</small></div></div>
+<div class="panel sender-create-head" id="senderCreateHead">
+  <div class="sender-head-row"><div><h2>Neuen Auftrag vorbereiten</h2><p class="sub">Was erzeugen? Welche Eingaben? Welches Ausgabeformat? Danach nur die passenden Felder bearbeiten.</p></div><span class="pill">Studio · Beta-Workflow</span></div>
+  <div class="sender-switch-layout">
+    <div><div class="sender-switch-title">1 · Ausgabeart</div><div class="sender-switch" role="group" aria-label="Medienart wählen">
+      <button type="button" class="sender-tab" id="mediaImage" onclick="selectSenderMedia('image')">▧ Bild <small>in Entwicklung</small></button>
+      <button type="button" class="sender-tab on" id="mediaVideo" onclick="selectSenderMedia('video')">▷ Video <small>Wan · ComfyUI</small></button>
+      <button type="button" class="sender-tab" id="mediaAudio" onclick="selectSenderMedia('audio')">◖ Audio <small>in Entwicklung</small></button>
+    </div></div>
+    <div><div class="sender-switch-title">2 · Material</div><div class="sender-switch" role="group" aria-label="Eingabeart wählen">
+      <button type="button" class="sender-tab on" id="inputSingle" onclick="selectSenderInput('single')">Einzelshot</button>
+      <button type="button" class="sender-tab" id="inputSequence" onclick="selectSenderInput('sequence')">Bildserie</button>
+      <button type="button" class="sender-tab" id="inputProject" onclick="selectSenderInput('project')">Projekt-ZIP</button>
+    </div></div>
+  </div>
+  <div class="sender-output-head"><b>3 · Ausgabe & Zuweisung</b><small>Format und Qualität gelten auch für Projekt-ZIPs. Die Dauer kommt bei ZIPs aus der Shot-Regie.</small></div>
+  <div class="sender-output-grid">
+    <div class="formfield"><label for="outputAspect">Seitenverhältnis</label><select id="outputAspect" onchange="updateOutputSummary()"><option value="16:9">16:9 · Querformat</option><option value="9:16">9:16 · Hochformat / Reels</option><option value="4:5">4:5 · Social Feed</option><option value="1:1">1:1 · Quadrat</option></select></div>
+    <div class="formfield"><label for="outputQuality">Qualität / GPU-Aufwand</label><select id="outputQuality" onchange="updateOutputSummary()"><option value="balanced">Standard · 24 Schritte</option><option value="fast">Schnell · 16 Schritte</option><option value="detail">Detail · 32 Schritte</option></select></div>
+    <div class="formfield"><label for="jobDuration">Clipdauer · Einzelshot</label><select id="jobDuration"><option value="5">5 Sek. · 81 Frames</option><option value="2">2 Sek. · 33 Frames</option><option value="3">3 Sek. · 49 Frames</option><option value="10">10 Sek. · 161 Frames</option></select></div>
+    <div class="formfield"><label for="jobTarget">Renderstation</label><select id="jobTarget"><option value="auto">Automatisch (erste verfügbare)</option></select></div>
+  </div><p class="sender-output-note" id="senderOutputSummary" role="status"></p>
+</div>
+<div class="panel sender-capability hide" id="senderCapabilityPane" role="status"><h2 id="senderCapabilityTitle">Weitere Medienart</h2><p id="senderCapabilityInfo" class="sub"></p><p class="sub">Bereits verfügbar: Startbilder, Storyboard-Bildserien und komplette Projekt-ZIPs im Bereich Video. Unter <b>Modelle & Installation</b> findest du zusätzliche Modellfamilien – ein Katalogeintrag bedeutet noch keinen fertigen Renderadapter.</p><button class="btn primary" onclick="selectSenderMedia('video')">Zum funktionsfähigen Videomodus</button></div>
+
+<div class="grid2 sender-workspace-grid" id="senderWorkspace"><div class="sender-workspace-forms"><div class="panel" id="senderSinglePane"><h2>Einzelshot · Video erstellen</h2><p class="sub">Ein Startbild animieren, Regie angeben und als Video an die Farm senden. Für einen reinen NAS-Test unten den Expertenmodus öffnen.</p><div class="formfield"><label>Projekt / Shotname</label><input id="jobTitle" value="Mein erster Testshot" maxlength="120"></div><div class="formfield"><label>Regie / Prompt</label><textarea id="jobPrompt">Ein ruhiger Kameraschwenk über eine futuristische Raumstation, unveränderte Figuren, kein Text.</textarea></div><details class="sender-advanced"><summary>Expertenmodus · Auftragstyp / NAS-Test</summary><div class="formfield"><label>Auftragstyp</label><select id="jobKind"><option value="comfy_video" selected>Echter ComfyUI-Videorender</option><option value="connectivity">NAS-Kommunikationstest (kein Video)</option></select></div></details><div class="grid2" id="renderOptions" style="display:none"><div class="formfield"><label>Videomodell (muss auf der Station installiert sein)</label><select id="jobProfile"><option value="wan22_5b">Wan 2.2 TI2V 5B (Niedrig-VRAM-Test)</option><option value="wan21_gguf">Wan 2.1 14B GGUF Legacy</option></select></div></div><div class="formfield hide" id="imageWrap"><label for="jobImage">Startframe / Referenzbild (PNG/JPG/WebP, max. 30 MiB)</label><input type="file" id="jobImage" accept="image/png,image/jpeg,image/webp"><p class="sub">Bei Wan 2.2 5B ist dieses Bild das echte Startframe der Bild-zu-Video-Generierung. Ohne Bild bitte vorerst NAS-Verbindungstest verwenden.</p>
+<div class="formfield"><label for="jobEndImage">Optional: Ziel-/Endframe (Vorschau, noch kein aktiver Workflow)</label><input id="jobEndImage" type="file" accept="image/png,image/jpeg,image/webp"><small class="sub">Endframe-basierte Interpolation benötigt einen separat geprüften ComfyUI-Keyframe-Adapter; wird aktuell nicht unbemerkt ignoriert.</small></div>
+<div class="formfield"><label for="jobReferenceVideo">Optionales Referenzvideo (noch kein V2V-Workflow)</label><input id="jobReferenceVideo" type="file" accept="video/mp4,video/webm,video/quicktime"><small class="sub">Videoreferenz erfordert ein eigenes Modellprofil; nicht mit dem 5B-I2V-Adapter kompatibel.</small></div></div><div class="notice">Echte Videoaufträge benötigen ein laufendes lokales ComfyUI, passende Nodes und Modelldateien. Wan 2.2 5B ist ein Hardware-Testprofil, noch nicht auf allen GPUs validiert. Eine reine NAS-Probe erzeugt kein Video.</div><p class="actions"><button class="btn primary" id="submitBtn" onclick="submitJob()">▷ Auftrag an Farm senden</button><span id="submitMessage" class="sub"></span></p></div>
+<div class="panel hide" id="senderSequencePane"><h2>Bildserie · Bewegung planen</h2>
+  <p class="sub">Bilder in richtiger Reihenfolge auswählen und als Storyboard-Projekt speichern. Der aktuelle Wan-2.2-5B-Adapter nutzt diese Folge <b>noch nicht</b> zur Bewegungssteuerung.</p>
+  <div class="formfield"><label for="sequenceTitle">Titel der Bildserie</label><input id="sequenceTitle" value="Meine Bewegungsstudie" maxlength="120"></div>
+<div class="sequence-prepare"><b>Bildserie / Daumenkino</b><p class="sub">Mehrere aufeinanderfolgende Bilder als Storyboard archivieren, z. B. für eine Bewegungsstudie. Die aktuelle Wan-2.2-5B-Pipeline rendert noch nicht aus der gesamten Serie, sondern aus einem einzelnen Startframe.</p><input id="sequenceImages" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-label="Bildserie auswählen"><div class="actions"><button class="btn" onclick="saveFrameSequence()">📁 Bildserie als Projekt speichern</button><span class="sub" id="sequenceStatus"></span></div></div>
+<p class="mini-alert">Für einen echten Daumenkino-/Keyframe-Render muss erst ein passender ComfyUI-Workflow getestet werden. Die Bilder werden nicht stillschweigend ignoriert.</p></div>
+<div class="sender-project-pane hide" id="senderProjectPane"><div class="panel" id="projectImportPanel"><div class="hrow" style="margin-bottom:9px"><div><h2>1 · Projektpaket laden</h2><p class="sub">ZIP auswählen, enthaltene Shots prüfen und anschließend einzeln oder als Serie senden. Bekannte Dateien werden nicht erneut importiert.</p></div><span class="pill">Privater Projektimport</span></div><div class="actions"><input id="projectZip" type="file" accept=".zip,application/zip" aria-label="Projekt-ZIP wählen" style="max-width:310px"><button class="btn primary" id="importProjectButton" type="button" onclick="importProjectZip(false)">📦 ZIP laden &amp; prüfen</button><button class="btn" id="importAndStartButton" type="button" onclick="importProjectZip(true)">▷ ZIP laden &amp; alle Shots senden</button><span id="projectImportStatus" class="sub"></span></div><div class="line"></div><div id="projectInventory" class="project-list"><p class="sub">Noch keine Projektpakete importiert.</p></div><div class="formfield" style="margin-top:15px"><label>Bild aus einem importierten Projekt als Shot-Referenz auswählen</label><select id="projectImageSelect"><option value="">Bitte erst ein Projekt importieren</option></select></div><p class="actions"><button class="btn" onclick="stageProjectImage()">Referenz für neuen Auftrag vorbereiten</button><span class="sub" id="stagedProjectMessage">Alternativ ein einzelnes Bild im Auftragsformular auswählen.</span></p></div></div></div>
+<div class="panel"><h2>Renderstationen &amp; Anbindung</h2><p class="sub"><button class="btn" onclick="navigate('jobs')">▦ Auftragsliste öffnen</button></p><div id="senderNodes" class="well">Noch keine bestätigten Stationsmeldungen.</div><div class="line"></div><h3>Verbinden ohne Cloud</h3><div class="sub">Jede Maschine benötigt Zugriff auf denselben freigegebenen Farm-Ordner. Windows: UNC-Pfad, Linux/macOS: lokal eingehängte SMB-Freigabe. Zugangsdaten werden nicht über Aufträge übertragen.</div><div class="line"></div><h3>Wichtig für Mehrrechnerbetrieb</h3><div class="mini-alert">Die aktuelle Farm nutzt isolierte gemeinsame Jobs mit einmaliger Annahme. Der Ordner ist nur für vertrauenswürdige Teilnehmer gedacht. Offene Punkte: Authentifizierung, automatische Crash-Wiederaufnahme und echte Windows-/Linux-/Mac-Hardwaretests.</div><button class="btn" onclick="openSetup()">⚙ Farm-Speicher / Rolle einrichten</button></div></div>
+<div class="panel" id="farmUpdateSender"><h2>Updates an Farmstationen anbieten</h2><p class="sub">Ein vertrauenswürdiges gemeinsames Versionspaket für alle verbundenen PCs bereitstellen. Stationen sehen einen Hinweis und laden es <b>nur nach eigener Zustimmung</b> herunter. Die Installation erfolgt weiterhin lokal; keine unkontrollierte Fernausführung.</p><div class="actions"><input id="farmUpdateZip" type="file" accept=".zip,application/zip" aria-label="RenderFarm-Updatepaket auswählen" style="max-width:260px"><input id="farmUpdateVersion" placeholder="Version (z. B. 0.9.3)" value="0.9.3" maxlength="20" style="max-width:165px;background:#0b1527;border:1px solid #37506e;border-radius:9px;color:white;padding:10px"><button class="btn" onclick="publishFarmUpdate()">Update anbieten</button></div><div id="farmUpdateSendStatus" class="sub" style="margin-top:8px">Nur Pakete aus einer geprüften vertrauenswürdigen Quelle bereitstellen. Die Prüfung einer SHA256-Summe ist allein noch keine Herkunftssignatur.</div></div>
+</section>
+<section class="page" id="jobs"><div class="hrow"><div><h1>Aufträge &amp; Ergebnisse</h1><div class="sub">Gemeinsame Warteschlange für Sender, Renderstation und Solo · alle Jobs an einem Ort</div></div><button class="btn" onclick="refresh()">↻ Status aktualisieren</button></div>
+<div class="panel"><div id="jobFarmIdentity" class="queue-identity" role="status">Gemeinsame Farm und Stationsmeldungen werden geprüft …</div><div class="actions job-filters"><label for="jobFilter" class="sub">Anzeigen:</label><select id="jobFilter" onchange="last&&renderJobTable(last)" aria-label="Aufträge filtern"><option value="all">Alle Aufträge</option><option value="mine">Meine Renderstation</option><option value="failed">Fehler und Abbrüche</option><option value="pending">Offen / Läuft</option><option value="done">Abgeschlossen</option></select><span id="jobCountVisible" class="sub"></span></div>
+<p class="sub">Storno fordert bei laufenden GPU-Jobs einen sicheren Abschluss an. <b>Entfernen</b> ist nur bei abgeschlossenen, fehlerhaften oder abgebrochenen Jobs möglich und löscht ausschließlich die zugehörigen Farm-Dateien. Kein Eingriff in ComfyUI-Modelle oder andere Jobs.</p>
+<div class="gridjob"><table class="table"><thead><tr><th>Auftrag</th><th>Status</th><th>Station</th><th>Fortschritt</th><th>Laufzeit</th><th>Letzte Meldung</th><th>Aktionen</th></tr></thead><tbody id="jobRows"><tr><td colspan="7" class="muted">Noch keine Aufträge in dieser Farm.</td></tr></tbody></table></div><p id="jobActionMessage" class="sub" role="status"></p></div></section>
+<section class="page" id="worker"><div class="hrow"><div><h1>Renderstation · GPU &amp; lokale Produktion</h1><div class="sub">Diesen Rechner prüfen, für Jobs freigeben und Videotests nachvollziehbar durchführen</div></div><div class="pill" id="workerBadge">Station nicht gestartet</div></div><div class="cards"><div class="card"><label>Grafikkarte</label><strong id="gpuName" style="font-size:17px">Nicht erkannt</strong><small id="driverLine">Treiber prüfen</small></div><div class="card"><label>Grafikspeicher</label><strong id="vramNum">–</strong><small>VRAM (sofern Treiber meldet)</small></div><div class="card"><label>System-RAM</label><strong id="ramNum">–</strong><small>Arbeitsspeicher</small></div><div class="card"><label>Lokaler Speicher frei</label><strong id="diskNum">–</strong><small>auf Home-Datenträger</small></div></div><div class="panel"><h2>Bereitschafts-Checkliste</h2><p class="sub">Sehe direkt, was für echte Videos noch fehlt. NAS-Verbindung allein bedeutet nicht renderbereit.</p><div id="stationChecklist" class="checklist"></div><div id="farmUpdateNotice" class="compact-update" style="display:none"></div></div><div class="panel systemcheck"><div class="hrow" style="margin-bottom:8px"><div><h2>Hardware &amp; Systemtest</h2><p class="sub">GPU, Grafiktreiber, VRAM, RAM und Speicher neu einlesen – ohne Belastungs- oder Videobenchmark.</p></div><button class="btn primary" onclick="checkHardwareNow('workerHardwareResult')">↻ Hardware jetzt prüfen</button></div><div class="sub" id="workerHardwareResult">Automatische Grundprüfung beim Start. Für eine erneute Erkennung bitte den Knopf verwenden.</div></div><div class="grid2"><div class="panel"><h2>Renderstation aktivieren</h2><div id="workerDetail" class="well">Hardware wird geprüft …</div><div class="line"></div><div class="actions"><button class="btn" onclick="checkComfy()">✓ ComfyUI / Modelle prüfen</button>
+<button class="btn primary" onclick="navigate('models')">◈ Modelle &amp; Installation</button><span id="comfyCheck" class="sub">Prüfung noch offen</span></div><p class="actions"><button class="btn primary" id="startWorker" onclick="workerAction('start')">▷ Station starten</button><button class="btn danger" id="stopWorker" onclick="workerAction('stop')">▣ Verarbeitung pausieren</button></p><p class="actions"><button class="btn primary" onclick="navigate('jobs')">▦ Meine und alle Farm-Aufträge anzeigen</button></p><p class="sub">Der Worker rendert mit einem lokal laufenden ComfyUI unter 127.0.0.1:8188. ComfyUI wird ausschließlich bewusst separat gestartet; Modelle lassen sich über „Modelle & Installation“ laden. Andere Farmen bleiben unverändert. Pausieren stoppt nur neue Aufträge; ein aktiver ComfyUI-Job läuft sicher zu Ende.</p></div><div class="panel"><h2>Empfohlene Modelle · anhand der Hardware</h2><div class="model-grid" id="modelGrid"></div></div></div><div class="panel"><h2>Video direkt auf dieser Renderstation erstellen</h2><p class="sub">Ohne Sender-Umweg: Referenzbild und Regie eingeben, den lokalen ComfyUI-Workflow wählen und auf <b>Auftrag starten</b> klicken. Der Worker muss aktiviert sein; ein ComfyUI-Server samt Modellgewichten wird separat benötigt.</p><div class="grid2"><div><div class="formfield"><label>Clipname</label><input id="localTitle" value="Mein erster RenderFarm-Clip" maxlength="120"></div><div class="formfield"><label>Bewegung / Regie</label><textarea id="localPrompt">Langsame Kamerafahrt, Motiv und Kleidung beibehalten, keine zusätzlichen Figuren.</textarea></div><div class="formfield"><label>Referenzbild (PNG/JPG/WebP)</label><input id="localImage" type="file" accept="image/png,image/jpeg,image/webp"></div></div><div><div class="formfield"><label>Modell / Workflow</label><select id="localProfile"><option value="wan22_5b">Wan 2.2 5B – speicherschonender Test</option><option value="wan21_gguf">Wan 2.1 GGUF – Legacy</option></select></div><div class="formfield"><label>Cliplänge</label><select id="localDuration"><option value="5">5 Sekunden</option><option value="3">3 Sekunden</option><option value="10">10 Sekunden · anspruchsvoll</option><option value="2">2 Sekunden</option></select></div><div class="notice">Vorher „ComfyUI / Modelle prüfen“. Ein echter Videorender kann deutlich länger dauern als die Cliplänge. Modellpakete und ComfyUI-Start im Menü „Modelle & Installation“.</div><p class="actions"><button class="btn primary" id="localSubmit" onclick="submitLocalJob()">▷ Lokalen Videoauftrag starten</button><span id="localMessage" class="sub"></span></p></div></div></div></section>
+<section class="page" id="models">
+<div class="hrow"><div><h1>Modelle &amp; Installation</h1><div class="sub">ComfyUI finden, bei Bedarf starten, passende Modelle auswählen – direkt auf der Renderstation</div></div><span class="pill">Lokale Modellverwaltung</span></div>
+<div class="grid2">
+<div class="panel"><h2>1 · ComfyUI erkennen &amp; starten</h2>
+<div id="comfyManagerStatus" class="well">Prüfe lokale Installation …</div>
+<div class="formfield" style="margin-top:15px"><label>ComfyUI-Verzeichnis (optional, wenn nicht gefunden)</label><input id="comfyPath" placeholder="z. B. /home/user/ComfyUI oder C:\AI\ComfyUI"><button type="button" class="btn folderbtn" onclick="chooseNativeFolder('comfyPath','comfy')">📁 Ordner auswählen</button></div>
+<div class="formfield" style="margin-top:15px"><label>Gemeinsamer Modellordner (optional: NAS / externes Laufwerk)</label><input id="sharedModelsRoot" placeholder="Bereits im Betriebssystem verbundener Modelle-Ordner"><button type="button" class="btn folderbtn" onclick="chooseNativeFolder('sharedModelsRoot','models')">📁 Modellordner auswählen</button><p class="sub">ComfyUI selbst läuft lokal. Bei einem Start durch RenderFarm können Modelldateien vom verbundenen NAS eingebunden werden. Laufendes ComfyUI muss danach gegebenenfalls neu gestartet werden.</p><p class="actions"><button class="btn" onclick="saveSharedModels()">Modellordner übernehmen</button><span class="sub" id="sharedModelMessage"></span></p></div>
+<div class="formfield"><label>Installationsziel für neue Modelldateien</label><input id="modelDownloadRoot" placeholder="Leer = ComfyUI lokal / models · oder existierender NAS-/SSD-Ordner"><button class="btn folderbtn" onclick="chooseNativeFolder('modelDownloadRoot','model_target')">📁 Installationsziel wählen</button><p class="actions"><button class="btn" onclick="saveModelTarget()">Ziel übernehmen</button><span class="sub" id="modelTargetMessage"></span></p><p class="sub">Jede Station entscheidet selbst: schnelle lokale SSD oder gemeinsamer NAS-Modellordner. Externe Ziele erfordern einen erneuten ComfyUI-Start mit zusätzlichen Modellpfaden. Kein Kopieren bestehender Gewichte.</p></div>
+<p class="notice">Sicherer Start: ComfyUI und GPU-Rendering starten nie automatisch beim Öffnen des Studios. ComfyUI hier bewusst starten, anschließend die Station aktivieren. ComfyUI bleibt beim Beenden von Studio gegebenenfalls aktiv; beende es über seine eigene Oberfläche, wenn keine Jobs mehr laufen.</p>
+<p class="actions"><button class="btn primary" onclick="saveComfySettings()">Einstellungen speichern</button><button class="btn" onclick="startComfy()">▷ ComfyUI jetzt starten</button></p>
+<p class="sub" id="comfyManagerMessage">Vorhandene Installation hat Vorrang; kein Treiber oder fremdes Programm wird ungefragt ersetzt.</p><p class="sub">Portable Windows-ComfyUI (mit <code>run_nvidia_gpu.bat</code>) wird automatisch gesucht. Wenn nötig den portablen Hauptordner oder die BAT-Datei als Pfad eingeben. Für Wan 2.1 GGUF wird zusätzlich <a href="https://github.com/city96/ComfyUI-GGUF" target="_blank" rel="noopener noreferrer" style="color:#7de2ed">ComfyUI-GGUF (UnetLoaderGGUF)</a> benötigt; Wan 2.2 5B braucht dieses Legacy-Node nicht.</p>
+<a href="https://www.comfy.org/download" target="_blank" rel="noopener noreferrer" class="btn">Offiziellen ComfyUI-Installer öffnen ↗</a>
+</div>
+<div class="panel"><h2>2 · Hardware-Fit und Downloadstatus</h2>
+<div id="modelFit" class="well">Wird anhand der Hardware bestimmt …</div>
+<div class="line"></div><h3>Modell-Download</h3><div id="downloadStatus" class="well">Noch kein Download</div>
+<div class="progressbar wide" style="margin:12px 0"><div id="modelDownloadBar" style="width:0%"></div></div>
+<p class="actions"><button class="btn danger" onclick="cancelModelDownload()">Download abbrechen</button><button class="btn" onclick="refresh()">↻ Status aktualisieren</button></p>
+<div class="notice">Große Modellpakete benötigen viel SSD-Platz und können lange dauern. Vor dem Start wird die Quelle und der Bedarf bestätigt; die App lädt nur ausdrücklich ausgewählte Dateien.</div>
+</div>
+</div>
+<div class="panel"><h2>3 · Modellkatalog</h2><p class="sub">Alle Rollen sehen die Modelle. Installieren kann nur die lokale Renderstation oder Solo-Rolle. „Laden“ bedeutet nicht automatisch, dass dieser Workflow auf deiner GPU läuft. Hardwareklassen sind grobe Orientierung, keine Benchmarks. Einträge ohne Renderadapter sind Informationsangebote und keine installierten Funktionen.</p>
+<div class="model-tabs"><button class="btn on" id="modelTabAll" onclick="changeModelTab('standard')">Alle Modelle</button><button class="btn" id="modelTabImage" onclick="changeModelTab('image')">Bilder</button><button class="btn" id="modelTabVideo" onclick="changeModelTab('video')">Video</button><button class="btn" id="modelTabVoice" onclick="changeModelTab('voice')">Voice</button><button class="btn" id="modelTabAdult" onclick="changeModelTab('adult')">18+ / weniger gefiltert</button><button class="btn" id="modelTabPaid" onclick="changeModelTab('paid')">🔒 Lizenz &amp; Anbieter</button></div>
+<div id="modelCards" class="model-hub"><div class="muted">Lade Modelldaten …</div></div>
+</div>
+<div class="panel"><h2>Wie funktioniert die Auswahl?</h2><p class="sub">Wan 2.2 5B hat in dieser Alpha einen API-Renderworkflow. Wan 2.2 14B kann als Modellpaket geladen werden, die direkten Renderprofile werden erst nach Workflow- und Hardwaretests freigegeben. Für Modelle ohne Inhaltsfilter gelten die jeweiligen Lizenzen und gesetzlichen Regeln; sie sind keine eigene technische Modellklasse. 🔒 kennzeichnet kosten- oder zugangspflichtige Angebote, ohne Kaufabwicklung in der App.</p></div>
+</section>
+
+<section class="page" id="farm">
+ <div class="hrow"><div><h1>Farmen & Community</h1><div class="sub">Deine private Farm-Lobby mit Teamstatus, Chat und Farmwechsel</div></div><span class="pill">Privater Community-Test · 0.8</span></div>
+ <div class="farm-community-head"><p id="activeFarmHeadline" class="sub">Noch mit keiner Farm verbunden.</p><button class="btn" onclick="refresh()">↻ Farm-Status aktualisieren</button></div>
+ <div class="lobby-tabs"><button id="farmTabMy" class="on" onclick="selectFarmTab('mine')">⌂ Meine Farmen</button><button id="farmTabJoin" onclick="selectFarmTab('join')">＋ Farm erstellen / beitreten</button><button id="farmTabDiscover" onclick="selectFarmTab('discover')">◎ Öffentlich entdecken</button></div>
+ <div id="farmPaneMine"><div class="farm-layout"><div class="panel"><h2>Meine bekannten Farmen</h2><p class="lobby-muted">Nur Farmen, deren Speicherort dieser Rechner bereits kennt. Es werden keine NAS-Zugangsdaten gespeichert.</p><div id="myFarmCards">Noch keine Farmen gespeichert.</div>
+<div class="lobby-btn-row"><button class="btn" id="editFarmButton" onclick="toggleFarmEditor()">✎ Aktive Farm benennen / bearbeiten</button></div>
+<form id="farmEditForm" class="farm-editor hide" onsubmit="event.preventDefault();saveFarmDetails()">
+ <div class="lobby-field"><label for="farmEditName">Name dieser Farm</label><input id="farmEditName" maxlength="70" required placeholder="z. B. Plasma Path Studio"></div>
+ <div class="lobby-field"><label for="farmEditDescription">Kurzbeschreibung (optional)</label><input id="farmEditDescription" maxlength="180" placeholder="Was wird hier produziert?"></div>
+ <p class="lobby-muted" id="farmEditCategory"></p><div class="actions"><button class="btn primary" type="submit">Änderungen speichern</button><button class="btn ghost" type="button" onclick="toggleFarmEditor(false)">Abbrechen</button><span class="sub" id="farmEditResult"></span></div>
+</form><div class="lobby-btn-row"><button class="btn primary" onclick="selectFarmTab('join')">＋ Neue Farm verbinden</button><button class="btn danger" onclick="leaveCurrentFarm()">⏏ Aktuelle Farm verlassen</button></div><p class="lobby-muted">„Verlassen“ trennt nur diese Station. Keine Videos, Modelle, Chatdateien oder Jobs werden gelöscht. Laufende Worker zuerst pausieren.</p>
+<p class="lobby-alert">Private Farmen sind getrennt, <b>wenn jede Farm einen anderen Basisordner</b> hat. Für 18+ eine separate Farm und getrennte Modell-/Projektverzeichnisse verwenden. Eine sichere Benutzer-/Inhaltsberechtigung gibt es noch nicht; nur vertrauenswürdige NAS-Teilnehmer zulassen.</p></div>
+ <div class="panel"><h2>Mitglieder & Bereitschaft</h2><p class="lobby-muted">Online ≠ renderbereit. Nur ein gestarteter Worker mit geprüftem ComfyUI/Workflow bekommt den Status <b>Renderbereit</b>.</p><div id="farmMemberCards">Kein Mitglied verbunden.</div><p class="lobby-muted">Mitglieder melden sich automatisch, solange die App offen ist. Veraltete Meldungen werden als offline gezeigt.</p></div></div>
+ <div class="panel" style="margin-top:18px"><h2>💬 Farm-Chat</h2><p class="lobby-muted">Kurze Nachrichten für alle Stationen dieser privaten Farm. Auf dem gemeinsamen Speicher lesbar; bitte keine Passwörter teilen. Max. 200 Nachrichten, bis zu 7 Tage.</p><div class="chat-stream" id="farmChatMessages" role="log" aria-live="polite"></div><div class="chat-write"><input id="farmChatInput" maxlength="700" placeholder="Nachricht an deine Farm …" aria-label="Farm-Chat-Nachricht" onkeydown="if(event.key==='Enter'){event.preventDefault();sendFarmChat()}"><button class="btn primary" onclick="sendFarmChat()">Senden</button></div><p id="farmChatNote" class="lobby-muted"></p></div></div>
+ <div id="farmPaneJoin" class="hide"><div class="farm-layout"><div class="panel"><h2>Neue private Farm erstellen</h2><p class="lobby-muted">Wähle einen leeren oder bestehenden gemeinsamen Basisordner. Die App erstellt darin einen eigenen RenderFarm-Arbeitsbereich. Für eine 18+-Farm bitte ausdrücklich einen ANDEREN Basisordner wählen – Kategorien im selben Farm-Ordner sind keine Datentrennung.</p><div class="lobby-field"><label>Farm-Name</label><input id="farmNewName" maxlength="70" value="Meine RenderFarm"></div><div class="lobby-field"><label>Beschreibung (optional)</label><input id="farmNewDescription" maxlength="180" placeholder="z. B. Game-Trailer, Animationen, GPU-Tests"></div><div class="lobby-field"><label>Kategorie</label><select id="farmNewCategory"><option value="general">Allgemein</option><option value="adult">18+ · Separater Farmbereich</option></select></div><div class="lobby-field"><label>Gemeinsamer Ordner (muss bereits verbunden sein)</label><input id="farmNewRoot" placeholder="Bereits gemounteter NAS- oder lokaler Ordner"><button type="button" class="btn folderbtn" onclick="chooseNativeFolder('farmNewRoot','farm')">📁 Ordner wählen</button></div><button class="btn primary" onclick="createCommunityFarm()">Private Farm erstellen</button></div>
+ <div class="panel"><h2>Bestehender Farm beitreten</h2><p class="lobby-muted">Wenn dich jemand eingeladen hat, muss dir der gemeinsame Ordner bereits vom Betriebssystem freigegeben und verbunden sein. Die App prüft das Farm-Protokoll.</p><div class="lobby-field"><label>Freigegebener Farm-Basisordner</label><input id="farmJoinRoot" placeholder="Gemounteten Farm-Ordner wählen"><button class="btn folderbtn" type="button" onclick="chooseNativeFolder('farmJoinRoot','farm')">📁 Ordner wählen</button></div><button class="btn primary" onclick="joinCommunityFarm()">Mit vorhandener Farm verbinden</button><div class="lobby-alert">Ein Ordnerpfad ist keine Internet-Einladung und kein Passwort. Alle Teilnehmer dieses Ordners müssen einander derzeit vertrauen.</div></div></div><p class="lobby-muted" id="farmJoinMessage"></p></div>
+ <div id="farmPaneDiscover" class="hide"><div class="panel"><h2>Öffentliche Farm-Serverliste</h2><p class="sub">Gaming-Serverliste als Produktvision – bewusst noch nicht freigeschaltet.</p><div class="lobby-alert"><b>Wichtig:</b> Wir veröffentlichen weder Heim-IP noch NAS-Freigaben oder lokale ComfyUI-Ports. Öffentliche Suche und fremde GPU-Jobs benötigen eine eigene sichere Vermittlung, Zugangskontrolle und Zustimmung der Worker.</div><p class="lobby-muted">Aktuell funktionieren Farmen im vertrauenswürdigen LAN oder über ein sicheres VPN mit bereits eingebundenem Ordner. Die öffentliche Community-Lobby wird als eigener Dienst entwickelt.</p><button class="btn" onclick="openGitHub()">Entwicklung auf GitHub verfolgen ↗</button></div></div>
+</section>
+<section class="page" id="tools"><div class="hrow"><div><h1>Tools, Wissen &amp; Dokumentation</h1><div class="sub">Alles Wichtige für Einsteiger – inklusive Modell- und GPU-Vergleich</div></div><span class="pill">GitHub · Community</span></div><div class="docs-grid"><div class="panel"><h2>Grafikkarten im Vergleich</h2><img src="/assets/gpu_comparison.png" alt="GPU-Vergleich"><p class="sub">Wie sich VRAM, RAM, SSD und Rechenleistung auf den Workflow auswirken.</p><button class="btn" onclick="openGraphic('gpu_comparison.png')">Vergleich vergrößern</button></div><div class="panel"><h2>KI-Modelle im Vergleich</h2><img src="/assets/model_comparison.png" alt="Modellvergleich"><p class="sub">Bild- und Videomodelle, Speicherbedarf und Kompromisse.</p><button class="btn" onclick="openGraphic('model_comparison.png')">Vergleich vergrößern</button></div><div class="panel"><h2>8 GB VRAM – für Dummies</h2><img src="/assets/8gb_explained.png" alt="GPU Werkbank Analogie"><p class="sub">Warum wenig VRAM nicht automatisch schlechte Ergebnisse bedeutet.</p><button class="btn" onclick="openGraphic('8gb_explained.png')">Grafik vergrößern</button></div></div><div class="panel"><h2>Über RenderFarm Studio</h2><p class="sub">Unser Ziel: eine nachvollziehbare, lokale Open-Source-RenderFarm. Datenschutz, Modell-Lizenzen, Auftrags-Sicherheit und plattformübergreifende Tests sind Teil der laufenden Entwicklung. Die offizielle Projektseite und die freiwillige Unterstützung findest du hier.</p><button class="btn" onclick="openGitHub()">GitHub-Projekt öffnen</button> <button class="btn" onclick="openSupport()" id="supportButton" style="display:none">☕ Projekt unterstützen ↗</button></div></section>
+<section class="page" id="settings">
+<div class="hrow"><div><h1>Einstellungen &amp; Speicher</h1><div class="sub">Rollen, Speicher, Verbindungen und Hardware</div></div><button class="btn primary" onclick="openSetup()">⚙ Rolle / Worker &amp; Farm-Ordner ändern</button></div>
+<div class="grid2"><div class="panel"><h2>Aktive Farm-Warteschlange</h2><div id="storageOverview" class="well">Lade Einstellungen …</div><p class="sub">Für produktive Mehrrechner-Jobs empfehlen wir ein vorher eingebundenes NAS über SMB/NFS. Ein Cloud-Synchronisationsordner ist keine sichere, atomare Mehrrechner-Queue.</p><p class="actions"><button class="btn primary" onclick="testStorage()">✓ Farm-Speicher prüfen</button><span id="storageTestResult" class="sub"></span></p></div>
+<div class="panel"><h2>Zusätzliche Speicherorte</h2><div class="well"><b>Archiv / Export (optional)</b><p class="sub">Fertige Videos lassen sich einzeln in einen gemounteten Ordner kopieren – z. B. Google Drive oder iCloud Drive, wenn sie bereits über das Betriebssystem verfügbar sind. Das ist keine native Cloud-API.</p></div><div id="storageProviderCards" class="storage-grid"></div></div></div>
+<div class="panel"><h2>Projekt unterstützen</h2><p class="sub">Freiwillige Unterstützung für Dampfrad Labs und RenderFarm Studio – alle Funktionen bleiben ohne Spende nutzbar.</p><div id="supportOverview" class="well">Dampfrad Labs · Buy Me a Coffee</div><p class="actions"><button class="btn primary" onclick="openSupport()" id="supportSettingsButton">☕ Entwicklung unterstützen ↗</button></p></div>
+<div class="notice"><b>Speicherhinweis:</b> Lokale Ordner und gemountete NAS-Freigaben sind als Farm-Speicher vorgesehen. Google Drive, iCloud und SFTP über vorhandene Betriebssystem-Mounts sind reine Exportziele. FTP sowie native OAuth-Cloud-Verbindungen sind derzeit nicht implementiert. Remote-Updates müssen künftig von der Station ausdrücklich bestätigt werden.</div>
+</section>
+<div class="footer-note">RenderFarm Studio · Dampfrad Labs · Datenschutz und Lizenzinformationen in Tools & Doku.</div></div></main></div>
+<button class="btn primary farm-chat-toggle" id="chatToggle" type="button" aria-expanded="false" aria-controls="farmChatDock" onclick="toggleDockChat()">💬 Farm-Chat <span id="chatUnread" class="chat-unread"></span></button>
+<aside class="farm-chat-dock hide" id="farmChatDock" aria-label="Farm-Chat" aria-hidden="true">
+ <div class="farm-chat-head"><div><strong>💬 Farm-Chat</strong><small id="chatDockFarm">Private Farm · nur verbundene Stationen</small></div><button class="btn ghost" type="button" aria-label="Chat zuklappen" onclick="toggleDockChat(false)">✕</button></div>
+ <div id="chatDockStream" class="farm-chat-stream" role="log" aria-live="polite" aria-relevant="additions"></div>
+ <form class="farm-chat-foot" onsubmit="event.preventDefault();sendDockChat()"><input id="chatDockInput" maxlength="700" placeholder="Nachricht an die Farm …" aria-label="Farmnachricht"><button id="chatDockSend" class="btn primary" type="submit">Senden</button></form>
+ <div id="chatDockStatus" class="farm-chat-status">Ohne verbundene Farm ist der Chat deaktiviert.</div>
+</aside>
+<div class="overlay" id="onboarding"><div class="setup"><div class="setup-header"><img src="/assets/icon_256.png" alt="Logo"><div><h2>Willkommen bei RenderFarm Studio</h2><div class="sub">Drei Rollen, ein Farm-Ordner. Vorhandene Farmen werden wiedererkannt.</div></div></div><div class="roles"><button class="role selected" data-role="sender" onclick="chooseRole('sender')"><i>▸</i><b>Sender</b><small>Projekte verwalten, Shots und Aufträge verschicken, Farm überwachen.</small></button><button class="role" data-role="worker" onclick="chooseRole('worker')"><i>▤</i><b>Renderstation</b><small>GPU erkennen, Aufträge empfangen, lokal rendern, Ergebnisse liefern.</small></button><button class="role" data-role="solo" onclick="chooseRole('solo')"><i>◇</i><b>Solo / Lokal</b><small>Auf demselben PC eigene Aufträge senden und verarbeiten.</small></button></div><div class="grid2"><div><div class="formfield"><label>Stationsname (frei wählbar)</label><input id="stationName" maxlength="40"></div><div class="formfield"><label>1. Gemeinsamen Farm-Ordner wählen</label><input id="sharedRoot" placeholder="NAS- oder lokalen Farm-Ordner auswählen" onchange="inspectSetupFolder()"><button type="button" class="btn folderbtn" onclick="chooseNativeFolder('sharedRoot','farm')">📁 Ordner auswählen</button></div><small class="sub">Wähle auf Sender und Renderstation denselben gemeinsamen Farm-Ordner. Der TRANSFER ORDNER ist ausdrücklich ausgeschlossen. Die App erkennt vorhandene Farmen und erstellt sonst ihre eigenen Unterordner. Dein NAS und bestehende Dateien bleiben erhalten. Für mehrere PCs muss der Ordner auf jedem Gerät eingebunden sein.</small><div id="farmFolderInfo" class="well" role="status" style="margin:10px 0;font-size:13px">Ordner auswählen, um vorhandene Farmen zu erkennen. Modelle speichert jede Renderstation separat – lokal oder auf dem NAS.</div><details id="setupAdvanced" style="margin:12px 0"><summary style="cursor:pointer;color:#9dc5e9;font-weight:650">Erweiterte Speicheroptionen (optional)</summary><div style="padding-top:10px"><div class="formfield" style="margin-top:12px"><label>Optional: Archiv-/Cloud-Exportziel (bereits eingebundener Ordner)</label><input id="archiveRoot" placeholder="Optionaler Exportordner (nicht TRANSFER ORDNER)"><button type="button" class="btn folderbtn" onclick="chooseNativeFolder('archiveRoot','archive')">📁 Ordner auswählen</button></div>
+<div class="formfield"><label>Typ des Archivziels</label><select id="archiveType"><option value="local">Lokaler Ordner</option><option value="nas">NAS (SMB/NFS-Mount)</option><option value="google_drive">Google Drive (bereits synchronisiert)</option><option value="icloud">iCloud Drive (bereits synchronisiert)</option><option value="sftp">SFTP / SSHFS (bereits gemountet)</option></select></div>
+<small class="sub">Optionale Export-Ziele sind keine aktiven Farm-Queues. Für eine Cloud-Anmeldung benötigst du aktuell die jeweilige offizielle Desktop-App oder ein vom OS bereitgestelltes Mount.</small><p class="sub">Ohne Änderung entsteht automatisch ein Ordner „Archiv“ innerhalb deiner Farm. Der Modell-Downloadordner wird später auf jeder Renderstation unter „Modelle & Installation“ ausgewählt – nicht hier.</p></div></details>
+
+</div><div class="well"><b>Hardware-Check (nur Inventar)</b><div id="setupHardware" class="sub" style="padding-top:10px">Wird gelesen …</div><button type="button" class="btn folderbtn" onclick="checkHardwareNow('setupHardwareStatus')">↻ System erneut prüfen</button><div id="setupHardwareStatus" class="sub"></div></div></div><div id="setupError" class="errorbox"></div><p class="actions" style="justify-content:flex-end;margin-bottom:0"><button class="btn ghost" onclick="closeSetup()" id="setupCancel">Abbrechen</button><button class="btn primary" onclick="saveSetup()">Farm verbinden →</button></p></div></div>
+<div id="farmUpdatePopup" class="farm-update-overlay hide" role="dialog" aria-modal="true" aria-labelledby="farmUpdateTitle">
+ <div class="farm-update-dialog"><div class="farm-update-kicker">DAMPFRAD LABS · FARM-UPDATE</div>
+ <h2 id="farmUpdateTitle">Neue RenderFarm-Version verfügbar</h2>
+ <p id="farmUpdateIntro">Die Farm hat ein neues Paket angeboten.</p>
+ <p class="lobby-muted">Das Update wird <b>nicht automatisch installiert</b>. Nur Pakete aus vertrauenswürdiger Quelle verwenden; eine SHA256-Summe ist keine Herausgebersignatur.</p>
+ <div class="actions" style="justify-content:flex-end"><button class="btn ghost" onclick="dismissUpdateNotice()">Später</button><button class="btn primary" onclick="downloadFarmUpdate()">Paket prüfen / herunterladen</button></div>
+ </div></div>
+<div class="overlay" id="graphicOverlay"><div class="dialog"><button class="btn dialog-close" onclick="document.getElementById('graphicOverlay').classList.remove('on')">✕ Schließen</button><img id="bigGraphic" alt="Infografik"></div></div>
+<script>
+
+let modelTab='standard',modelConfigInitialized=false;
+function changeModelTab(tab){modelTab=tab;renderModelHub(last||{});}
+function modelAssessment(item,hw){
+ let g=(hw?.gpu||[]).map(g=>g.vram_gib).filter(Number.isFinite),v=g.length?Math.max(...g):null, b=item.hardware_band;
+ if(b==='cpu')return 'CPU möglich; Geschwindigkeit abhängig von CPU/RAM und Stimme.';
+ if(b==='cloud')return 'Keine lokale GPU nötig; Anbieter/Konto nötig.';
+ if(b==='variant')return 'Variante, Quantisierung und RAM prüfen; kein pauschales VRAM-Minimum.';
+ let target={light:4,medium:8,heavy:24,wan5:8}[b];
+ if(!target)return 'Workflow und Hardware separat prüfen.';
+ let hint='Grobe Orientierung '+target+' GiB VRAM, keine Mindestanforderung oder Messung.';
+ if(v===null)return hint+' Lokaler VRAM unbekannt.';
+ return hint+(v>=target?' Hardwareklasse passt als Ausgangspunkt für Tests.':' Eher anspruchsvoll; kleinere/quantisierte Variante prüfen, kein automatischer Start.');
+}
+function renderModelHub(d){let c=d.config||{},cs=d.comfy||{},dl=d.model_download||{},hw=d.hardware||{};
+ const existing=$('comfyManagerStatus');if(!existing)return;
+ existing.innerHTML='<div class="check-row"><b>Status</b><span>'+escapeHtml(cs.reachable?'✓ ComfyUI antwortet':'✕ ComfyUI nicht erreichbar')+'</span></div><div class="check-row"><b>Erkannt</b><span>'+escapeHtml(cs.found?'✓ Installation vorhanden':'Noch nicht gefunden')+'</span></div><div class="check-row"><b>Pfad</b><span class="mono">'+escapeHtml(cs.path||'Nicht angegeben')+'</span></div><small class="sub">'+escapeHtml(cs.detail||'')+'</small>';
+ if(!modelConfigInitialized){$('comfyPath').value=c.comfy_path||cs.path||'';$('sharedModelsRoot').value=c.shared_models_root||'';$('modelDownloadRoot').value=c.model_download_root||'';modelConfigInitialized=true;}
+ let v=(hw.gpu||[]).map(g=>g.vram_gib).filter(Number.isFinite);$('modelFit').textContent=(hw.gpu?.[0]?.name||'GPU unbekannt')+' · '+(v.length?Math.max(...v).toFixed(1)+' GiB VRAM':'VRAM unbekannt')+' · '+(hw.ram_gib??'?')+' GiB RAM. Empfehlung nur nach realem Test bestätigt.';
+ $('downloadStatus').textContent=(dl.state||'idle')+' · '+(dl.detail||'')+(dl.current_file?' · '+dl.current_file:'');$('modelDownloadBar').style.width=Math.max(0,Math.min(100,Number(dl.progress)||0))+'%';
+ for(const name of ['All','Image','Video','Voice','Adult','Paid']){let b=$('modelTab'+name);b.classList.toggle('on',modelTab==={All:'standard',Image:'image',Video:'video',Voice:'voice',Adult:'adult',Paid:'paid'}[name]);}
+ const visible=(d.model_catalog||[]).filter(m=>modelTab==='standard'?m.category!=='adult':modelTab==='adult'?m.category==='adult':modelTab==='paid'?m.tier==='locked'||m.category==='paid':m.category===modelTab);
+ $('modelCards').innerHTML=visible.map(m=>{let locked=m.tier==='locked';let hasFiles=m.download_gb!==null;let canInstall=c.role==='worker'||c.role==='solo';return `<article><h3>${locked?'🔒 ':''}${escapeHtml(m.title)}</h3><span class="pillmini">${escapeHtml(m.category)}</span><span class="pillmini">${escapeHtml(m.level)}</span><p>${escapeHtml(m.description)}</p><p><b>Hardware:</b> ${escapeHtml(modelAssessment(m,hw))}</p>${hasFiles?`<p><b>Download:</b> ca. ${m.download_gb} GB · ${m.installed?'<span class="ready">✓ Dateien vorhanden</span>':escapeHtml(m.missing.length+' Dateien fehlen')}</p>`:''}<div class="actions">${hasFiles?`<button class="btn primary" ${canInstall?'':'disabled'} onclick="installModel('${m.id}')">${m.installed?'✓ Vorhanden / prüfen':'↓ Paket installieren'}</button>`:''}<button class="btn" onclick="openModelSource('${m.id}')">${locked?'🔒 Anbieter / Lizenz':'Quelle &amp; Lizenz ↗'}</button>${m.render_profile?`<span class="mark">Renderprofil: ${escapeHtml(m.render_profile)}</span>`:'<span class="muted">Renderadapter nicht freigegeben</span>'}</div></article>`}).join('')||'<div class="well">Keine Einträge in dieser Kategorie.</div>';
+}
+async function saveComfySettings(){try{let r=await api('/api/comfy','POST',{action:'configure',path:$('comfyPath').value,autostart:false});$('comfyManagerMessage').textContent=r.comfy.detail;await refresh()}catch(e){$('comfyManagerMessage').textContent='✕ '+e.message}}
+async function startComfy(){try{let r=await api('/api/comfy','POST',{action:'start'});$('comfyManagerMessage').textContent=r.comfy.detail;await refresh()}catch(e){$('comfyManagerMessage').textContent='✕ '+e.message}}
+function openModelSource(id){let m=(last?.model_catalog||[]).find(x=>x.id===id);if(m&&m.source&&m.source.startsWith('https://'))window.open(m.source,'_blank','noopener');}
+async function installModel(id){let m=(last?.model_catalog||[]).find(x=>x.id===id);if(!m)return;const msg=`${m.title} installieren?\nQuelle: ${m.source}\nDownload ca. ${m.download_gb} GB.\nNur bei erlaubter Lizenz und verfügbarem Speicher.\nDownload nur nach deiner Bestätigung.`;if(!confirm(msg))return;try{await api('/api/model-download','POST',{action:'start',model_id:id,license_ack:true});await refresh()}catch(e){alert('Modellinstallation nicht gestartet: '+e.message)}}
+async function saveModelTarget(){let e=$('modelTargetMessage');try{let d=await api('/api/model-target','POST',{path:$('modelDownloadRoot').value});e.textContent=d.note;await refresh()}catch(x){e.textContent=x.message}}
+async function cancelModelDownload(){try{await api('/api/model-download','POST',{action:'cancel'});await refresh()}catch(e){alert(e.message)}}
+let stagedProjectReference=null;
+async function uploadZipFile(file,endpoint,headers={}){
+ if(!file||!file.name.toLowerCase().endsWith('.zip'))throw Error('Bitte eine ZIP-Datei auswählen');
+ if(file.size>256*1024*1024)throw Error('Maximal 256 MiB ZIP pro Upload');
+ const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/zip',...headers},body:file});
+ const d=await r.json();if(!r.ok)throw Error(d.error||'ZIP-Upload fehlgeschlagen');return d;
+}
+async function importProjectZip(startAll=false){const button=$('importProjectButton'),batch=$('importAndStartButton');button.disabled=true;batch.disabled=true;$('projectImportStatus').textContent='Prüfe Projekt-ZIP …';
+ try{let file=$('projectZip').files[0];let d=await uploadZipFile(file,'/api/project/import',{'X-File-Name':encodeURIComponent(file.name)});
+ let message=d.project.already_exists?'✓ Dieses Projekt ist bereits vorhanden – keine zweite Kopie.':'✓ Projekt einmalig importiert: '+d.project.files+' Dateien.';
+ $('projectImportStatus').textContent=message;await refresh();
+ if(startAll){await startProjectBatch(d.project.id)}
+ }catch(e){$('projectImportStatus').textContent='Fehler: '+e.message}finally{button.disabled=false;batch.disabled=false}}
+async function startProjectBatch(id,shotId=null){
+ const p=(last?.projects||[]).find(x=>x.id===id);if(!p)throw Error('Projekt nicht gefunden');
+ const shots=(p.shots||[]).filter(s=>!shotId||s.id===shotId);
+ if(!shots.length)throw Error('Das Projekt enthält kein kompatibles Shot-Manifest. Bitte Bilder einzeln auswählen.');
+ if(!confirm((shotId?'Diesen Shot':'Alle '+shots.length+' Shots')+' als echte Wan-2.2-5B-Videorender mit '+$('outputAspect').value+' / '+$('outputQuality').value+' an die Farm senden? Alle Stationen müssen die neue RenderFarm-Version und das Modell besitzen.'))return;
+ try{
+ const result=await api('/api/project/start-shots','POST',{project_id:id,shot_ids:shotId?[shotId]:null,profile:'wan22_5b',worker:$('jobTarget').value,aspect_ratio:$('outputAspect').value,render_quality:$('outputQuality').value});
+ let info=result.result;
+ $('projectImportStatus').textContent='Aufträge: '+info.created.length+' neu, '+info.skipped.length+' bereits vorhanden.'+(info.errors.length?' Fehler: '+info.errors[0].reason:'');
+ await refresh();navigate('jobs');
+ }catch(e){$('projectImportStatus').textContent='Senden fehlgeschlagen: '+e.message}
+}
+
+async function stageProjectImage(){try{let opt=$('projectImageSelect').selectedOptions[0];if(!opt?.value)throw Error('Bitte Projektbild wählen');
+ let [id,index]=opt.value.split(':');let p=(last?.projects||[]).find(x=>x.id===id);let image=p?.images?.[Number(index)];if(!image)throw Error('Bildauswahl nicht gefunden');
+ let d=await api('/api/project/stage-image','POST',{project_id:id,image});stagedProjectReference=d.reference;
+ $('stagedProjectMessage').textContent='✓ Referenz vorbereitet: '+p.name+' / '+image+'. Neues Bild im Auftragsformular hat Vorrang.';
+ $('jobKind').value='comfy_video';selectSenderMedia('video');selectSenderInput('single');syncRenderOptions();$('jobTitle').value=p.name+' · '+image.split('/').pop();
+ }catch(e){$('stagedProjectMessage').textContent='Fehler: '+e.message}}
+async function publishFarmUpdate(){let m=$('farmUpdateSendStatus');try{let zip=$('farmUpdateZip').files[0];if(!confirm('Updatepaket von einer vertrauenswürdigen Quelle fuer die Farm anbieten? Jede Station entscheidet selbst, ob sie es herunterlädt und installiert.'))return;
+ let version=$('farmUpdateVersion').value.trim();let d=await uploadZipFile(zip,'/api/update/announce',{'X-RenderFarm-Version':version,'X-Update-Notes':'Dampfrad Labs · angeboten von Sender'});
+ m.textContent='✓ Update '+d.update.version+' angeboten · SHA256 '+d.update.sha256+'. Stationen müssen die Installation selbst freigeben.';await refresh();}
+ catch(e){m.textContent='Fehler: '+e.message}}
+async function deleteProjectArchive(id){
+ if(!confirm('Dieses importierte Projekt und seine  Projektdateien vollständig entfernen? Laufende Jobs blockieren die Löschung, bereits erstellte Jobs bleiben separat unter Aufträge.'))return;
+ try{const r=await api('/api/project/delete','POST',{id});$('projectImportStatus').textContent=r.note;await refresh();}catch(e){$('projectImportStatus').textContent='Nicht entfernt: '+e.message}
+}
+async function saveFrameSequence(){
+ let files=[...$('sequenceImages').files];let status=$('sequenceStatus');
+ if(files.length<2||files.length>24){status.textContent='Bitte 2–24 Bilder in richtiger Dateireihenfolge wählen';return}
+ if(files.reduce((sum,f)=>sum+f.size,0)>200*1048576){status.textContent='Serie zu groß (max. 200 MiB)';return}
+ status.textContent='Lade '+files.length+' Bilder…';
+ try{let frames=[];for(let i=0;i<files.length;i++){let d=await uploadRef(files[i]);frames.push({asset_id:d.asset_id,filename:d.filename,name:files[i].name});}
+  let project=await api('/api/sequence/create','POST',{frames,title:$('sequenceTitle').value||'Bildserien-Projekt'});
+  status.textContent='✓ Bildserie als Projekt gespeichert ('+files.length+' Frames). Kein automatischer Video-Render – erst passenden Workflow wählen.';await refresh();
+ }catch(e){status.textContent='Bildserie konnte nicht gespeichert werden: '+e.message}
+}
+function renderProjectInventory(d){let projects=d.projects||[],list=$('projectInventory'),select=$('projectImageSelect');
+ list.innerHTML=projects.length?projects.map(p=>{
+ const shots=(p.shots||[]);
+ const shotList=shots.map(sh=>`<div class="project-shot">${escapeHtml(sh.id+' · '+sh.title+' · '+sh.duration_s+' s')} <button class="btn" onclick="startProjectBatch('${p.id}','${sh.id}')">▷ Shot senden</button></div>`).join('') || '<span class="sub">Kein automatisches Shot-Manifest erkannt. Einzelbilder lassen sich weiterhin manuell verwenden.</span>';
+ return `<div class="project-row"><div><b>${escapeHtml(p.name)}</b><small>${escapeHtml(p.files)} Dateien · ${(Number(p.bytes)/1048576).toFixed(1)} MiB · ${escapeHtml(p.imported||'')}</small><div class="project-shots">${shotList}</div></div><div><span class="pill">${(p.images||[]).length} Bilder · ${shots.length} Shots</span> <button class="btn primary" ${shots.length?'':'disabled'} onclick="startProjectBatch('${p.id}')">▷ Alle Shots senden</button> <button class="btn danger" onclick="deleteProjectArchive('${p.id}')" title="Nur importiertes Projektarchiv entfernen">✕ Projekt löschen</button></div></div>`;
+ }).join(''):'<p class="sub">Noch keine Projektpakete importiert.</p>';
+ let before=select.value;select.innerHTML='<option value="">Projektbild auswählen</option>'+projects.flatMap(p=>(p.images||[]).map((path,i)=>'<option value="'+escapeHtml(p.id+':'+i)+'">'+escapeHtml(p.name+' / '+path)+'</option>')).join('');
+ if(Array.from(select.options).some(x=>x.value===before))select.value=before;
+ const notice=d.update_notice||null;
+ const n=$('farmUpdateNotice');if(n){n.style.display=notice&&isNewerVersion(notice.version)?'block':'none';if(n.style.display==='block')n.innerHTML='<b>Update '+escapeHtml(notice.version)+' angeboten</b><p class="sub">'+escapeHtml(notice.notes||'')+'</p><a class="btn" href="/api/update/download">Paket herunterladen (manuell prüfen und installieren)</a><p class="sub">Nur vertrauenswürdige Quellen! Eine SHA256-Summe allein beweist nicht den Herausgeber.</p>'}
+}
+function renderStationChecklist(d){let e=$('stationChecklist');if(!e)return;let ready=d.station_setup||{};
+ e.innerHTML=(ready.steps||[]).map(s=>'<div class="checklist-item"><strong class="'+(s.ok?'good':'todo')+'">'+(s.ok?'✓ ':'○ ')+escapeHtml(s.title)+'</strong><small>'+escapeHtml(s.detail)+'</small></div>').join('');
+}
+let last=null,selectedRole='sender',activePage='sender',initialNav=false,updateNoticeKey='';const $=id=>document.getElementById(id);function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))}async function api(path,method='GET',body){let opts={method};if(body!==undefined){opts.headers={'Content-Type':'application/json'};opts.body=JSON.stringify(body)}let r=await fetch(path,opts);let d=await r.json();if(!r.ok)throw Error(d.error||'Verbindungsfehler');return d}
+function navigate(page){activePage=page;document.querySelectorAll('.page').forEach(e=>e.classList.toggle('active',e.id===page));document.querySelectorAll('.nav button').forEach(e=>e.classList.toggle('active',e.dataset.page===page));let names={sender:['Sender – Übersicht','Projektpakete, Shots und Farm-Steuerung'],jobs:['Aufträge & Ergebnisse','Gemeinsame Jobliste für alle Farmrollen'],worker:['Renderstation – Status','Hardware, Jobs und lokale Produktion'],models:['Modelle & Installation','ComfyUI, Varianten, Downloads & Hardware'],farm:['Farmen & Community','Private Lobby, Mitglieder, Chat und Farmwechsel'],tools:['Tools & Doku','Wissen, Vergleiche und hilfreiche Werkzeuge'],settings:['Einstellungen & Speicher','Rollen, Farm-Ordner, Export und Hardware']};$('pageTitle').textContent=names[page][0];$('pageSub').textContent=names[page][1]}
+document.querySelectorAll('.nav button').forEach(btn=>btn.addEventListener('click',()=>navigate(btn.dataset.page)));
+function chooseRole(role){selectedRole=role;document.querySelectorAll('.role').forEach(e=>e.classList.toggle('selected',e.dataset.role===role))}
+function openSetup(){let c=last?.config||{};chooseRole(c.role||'sender');$('stationName').value=c.station_name||'';$('sharedRoot').value=c.shared_root||'';$('archiveRoot').value=c.archive_root||'';$('archiveType').value=c.archive_type||'local';$('setupAdvanced').open=false;$('setupCancel').style.display=c.onboarded?'inline-block':'none';$('setupError').textContent='';$('onboarding').classList.add('on');inspectSetupFolder()}
+function closeSetup(){if(last?.config?.onboarded)$('onboarding').classList.remove('on')}
+async function inspectSetupFolder(){let folder=$('sharedRoot').value.trim();if(!folder){$('farmFolderInfo').textContent='Noch kein Farm-Ordner gewählt. Sender und Renderstation benötigen denselben Farm-Ordner. Nur Solo kann eine lokale Farm anlegen.';return}try{let d=await api('/api/farm/inspect','POST',{shared_root:folder});let f=d.folder;$('farmFolderInfo').textContent=(f.status==='existing'?'✓ ':'＋ ')+f.note+(f.nested?' Gefunden in: '+f.path:'')+' Dein Modell-Speicherort wird separat verwaltet.'}catch(e){$('farmFolderInfo').textContent='⚠ '+e.message}}
+async function saveSetup(){try{let data={role:selectedRole,station_name:$('stationName').value,shared_root:$('sharedRoot').value};if($('setupAdvanced').open){data.archive_root=$('archiveRoot').value;data.archive_type=$('archiveType').value}let result=await api('/api/settings','POST',data);$('onboarding').classList.remove('on');await refresh();navigate(selectedRole==='worker'?'worker':'sender');if(result.folder?.nested)alert('Bestehende Farm wiedererkannt: '+result.folder.path+'\nKeine zweite Queue erstellt.')}catch(e){$('setupError').textContent=e.message}}
+function openGitHub(){window.open('https://github.com/derstyle/RenderFarm-Studio','_blank','noopener,noreferrer')}
+function openSupport(){window.open('https://buymeacoffee.com/dampfradlabs','_blank','noopener,noreferrer')}
+async function chooseNativeFolder(inputId,purpose){
+  const button=document.querySelector('[onclick="chooseNativeFolder(\''+inputId+'\',\''+purpose+'\')"]');
+  if(!button)return;
+  let note=document.getElementById('folder-status-'+inputId);
+  if(!note){note=document.createElement('small');note.id='folder-status-'+inputId;note.setAttribute('role','status');
+    note.style.cssText='display:block;color:#a7cbe5;margin:7px 0 4px;font-size:12px;line-height:1.4;max-width:100%';
+    button.insertAdjacentElement('afterend',note);}
+  button.disabled=true;
+  const original=button.textContent;
+  button.textContent='📂 Explorer öffnen …';
+  note.textContent='Die Ordnerauswahl öffnet sich auf diesem PC. Alternativ kannst du den Pfad direkt einfügen.';
+  const hint=setTimeout(()=>{note.textContent='Wenn der Explorer-Dialog nicht im Vordergrund ist: Alt+Tab drücken. Der Ordnerpfad lässt sich auch manuell einfügen.'},6000);
+  try{
+    const result=await api('/api/pick-folder','POST',{purpose});
+    if(result.path){$(inputId).value=result.path;
+      note.textContent='✓ Ordner ausgewählt: '+result.path;
+      if(inputId==='sharedRoot'){ $('setupError').textContent='';inspectSetupFolder(); }
+    } else if(result.error){note.textContent='⚠ '+result.error;
+    } else {note.textContent='Ordnerauswahl abgebrochen. Es wurde nichts geändert.';}
+  }catch(e){note.textContent='⚠ Ordnerauswahl nicht möglich: '+e.message+' – Pfad kann direkt eingetragen werden.';}
+  finally{clearTimeout(hint);button.disabled=false;button.textContent=original;}
+}
+
+async function checkHardwareNow(target){let e=$(target);e.textContent='Prüfe lokale Hardware neu …';
+ try{const r=await api('/api/hardware?refresh=1');await refresh();
+ let g=r.hardware.gpu?.[0];e.textContent=(g?'GPU: '+g.name:'GPU nicht erkannt')+' · '+(g?.vram_gib!=null?g.vram_gib+' GiB VRAM':'VRAM noch unbekannt')+' · '+(r.hardware.gpu_detection_note||'')+' · Kein GPU-Benchmark';
+ }catch(ex){e.textContent='Systemprüfung fehlgeschlagen: '+ex.message}
+}
+async function saveSharedModels(){let e=$('sharedModelMessage');try{let d=await api('/api/comfy','POST',{action:'shared_models',path:$('sharedModelsRoot').value});e.textContent=d.note;await refresh()}catch(ex){e.textContent=ex.message}}
+function openGraphic(name){$('bigGraphic').src='/assets/'+encodeURIComponent(name);$('graphicOverlay').classList.add('on')}
+function statusOf(job){return job.status?.state||job.state||'PENDING'}
+function renderJobTable(d){
+ const jobs=d.jobs||[],c=d.config||{},filter=$('jobFilter').value;
+ let selected=jobs.filter(j=>{const state=statusOf(j),station=(j.status||{}).station||j.station||'';
+   if(filter==='mine')return station===c.station_id || j.station===c.station_id;
+   if(filter==='failed')return ['ERROR','CANCELLED'].includes(state);
+   if(filter==='pending')return ['PENDING','CLAIMED','RUNNING','CANCEL_REQUESTED'].includes(state);
+   if(filter==='done')return state==='DONE';
+   return true;
+ });
+ $('navJobCount').textContent=String(jobs.length);
+ const aliases=new Map([...(d.members||[]).map(n=>[n.station,n.name]),...(d.nodes||[]).map(n=>[n.station,n.hostname||n.station])]);
+ const form=(d.farm_profile||{});const farmId=form.legacy?'Farm noch nicht benannt – bitte unter Farmen & Community bearbeiten':(form.id||'ohne Profil');
+ const box=$('jobFarmIdentity');if(box){const members=(d.members||[]);
+  const others=members.filter(m=>m.station!==c.station_id && m.status!=='OFFLINE');
+  box.classList.toggle('warn',!c.shared_root || !others.length);
+  box.textContent=(c.shared_root?'Farm: '+(form.name||'Private Farm')+' · '+(form.legacy?farmId:'Farm-ID '+farmId.slice(0,12)):'Kein Farm-Speicher verbunden')+' · '+others.length+' weitere Station(en) online · Aktualisierung ca. alle 4 Sekunden. Prüfe auf beiden PCs dieselbe Farm-Kennung und Version.';
+ }
+ $('jobCountVisible').textContent=selected.length+' von '+jobs.length+' Aufträgen';
+ $('jobRows').innerHTML=selected.length?selected.map(j=>{let state=statusOf(j),n=j.status||{},pct=n.progress??0;
+   let canCancel=['PENDING','CLAIMED','RUNNING','CANCEL_REQUESTED'].includes(state);
+   let canRemove=['ERROR','DONE','CANCELLED'].includes(state);
+   let actions=(n.output?`<a class="btn" href="/api/result/${j.id}">Video</a> <button class="btn" onclick="archiveJob('${j.id}')">Archiv</button>`:'')+
+     (canCancel?` <button class="btn danger" ${state==='CANCEL_REQUESTED'?'disabled':''} onclick="cancelJob('${j.id}')">${state==='CANCEL_REQUESTED'?'Storno wartet':'Stornieren'}</button>`:'')+
+     (canRemove?` <button class="btn danger" onclick="removeJob('${j.id}')">${j.cleanup_pending?'Löschen erneut versuchen':'Entfernen'}</button>${j.cleanup_pending?'<span class="mini-alert">NAS-Sperre · Bereinigung vorgemerkt</span>':''}`:'');
+   const stationId=n.station||j.station||'';
+   const stationLabel=stationId==='auto'?'Noch nicht zugewiesen':(aliases.get(stationId)||n.station_name||('Unbekannte Station · '+stationId.slice(0,10)));
+   const lastHeartbeat=n.updated?Math.max(0,Math.floor((Date.now()-new Date(n.updated).getTime())/1000)):null;
+   const effectiveDetail=(['RUNNING','CLAIMED','CANCEL_REQUESTED'].includes(state)&&lastHeartbeat!=null&&lastHeartbeat>70)
+      ?'⚠ Letztes Worker-Lebenszeichen vor '+lastHeartbeat+' s · tatsächlicher GPU-Status unbekannt.':(n.detail||j.created||'–');
+   return `<tr><td><b>${escapeHtml(j.title)}</b><br><span class="muted">${escapeHtml(j.id.slice(0,10))} · ${escapeHtml(j.kind)}</span></td><td><span class="tag ${escapeHtml(state)}">${escapeHtml(state)}</span></td><td>${escapeHtml(stationLabel)}</td><td><div class="progressbar"><div style="width:${Math.min(100,Math.max(0,Number(pct)||0))}%"></div></div>${escapeHtml(pct)} %</td><td>${escapeHtml(n.started?Math.max(0,Math.floor((Date.now()-new Date(n.started).getTime())/1000)) + ' s':'—')}</td><td><span class="job-detail" title="${escapeHtml(effectiveDetail)}">${escapeHtml(effectiveDetail)}</span></td><td><div class="job-actions">${actions||'–'}</div></td></tr>`;
+ }).join(''):'<tr><td colspan="7" class="muted">Keine passenden Aufträge.</td></tr>';
+}
+async function removeJob(id){
+ if(!confirm('Diesen abgeschlossenen/fehlerhaften Auftrag und seine eigenen Eingabe-/Ergebnisdateien dauerhaft löschen? Modelle, Projektarchive und andere Aufträge bleiben erhalten.'))return;
+ try{const result=await api('/api/job/remove','POST',{id});$('jobActionMessage').textContent=result.note||'Auftrag entfernt';await refresh()}
+ catch(err){$('jobActionMessage').textContent='Nicht entfernt: '+err.message}
+}
+function fillState(d){last=d;finishAuthBoot();checkUpdatePopup(d.update_notice);renderModelHub(d);renderStoragePanel(d);renderCommunity(d);renderProjectInventory(d);renderStationChecklist(d);let c=d.config||{},h=d.hardware||{},jobs=d.jobs||[],nodes=d.nodes||[];$('sideRole').textContent='Rolle: '+({sender:'Sender',worker:'Renderstation',solo:'Solo / Lokal'}[c.role]||'nicht gewählt');const farmType=!c.shared_root?'Keine Farm':/^\\\\/.test(c.shared_root)?'NAS/Netzwerk':/^[A-Za-z]:/.test(c.shared_root)?'Laufwerk (lokal/NAS)': 'Lokaler/Mount-Ordner';
+ $('farmState').textContent=c.shared_root?'● '+farmType:'○ Keine Farm';$('farmState').className='pill head-farm'+(c.shared_root?'':' warn');$('jobTotal').textContent=jobs.length;$('jobPending').textContent=jobs.filter(j=>['PENDING','CANCEL_REQUESTED'].includes(statusOf(j))).length;$('nodeCount').textContent=(d.members||[]).filter(n=>['READY','BUSY','ONLINE_NOT_READY','PAUSED'].includes(n.status)).length;$('jobDone').textContent=jobs.filter(j=>statusOf(j)==='DONE').length;renderJobTable(d);
+$('gpuName').textContent=h.gpu?.[0]?.name||'Nicht eindeutig erkannt';$('driverLine').textContent=h.gpu?.[0]?.driver?'Treiber: '+h.gpu[0].driver:'Treiber/Hardware prüfen';$('vramNum').textContent=h.gpu?.[0]?.vram_gib?h.gpu[0].vram_gib+' GB':'–';$('ramNum').textContent=h.ram_gib?h.ram_gib+' GB':'–';$('diskNum').textContent=h.home_disk_free_gib!=null?h.home_disk_free_gib+' GB':'–';$('setupHardware').innerHTML=`<div class="check-row"><span>System</span><b>${escapeHtml(h.os)} ${escapeHtml(h.architecture)}</b></div><div class="check-row"><span>GPU</span><b>${escapeHtml(h.gpu?.[0]?.name||'nicht erkannt')}</b></div><div class="check-row"><span>VRAM</span><b>${escapeHtml(h.gpu?.[0]?.vram_gib??'unbekannt')} GB</b></div><div class="check-row"><span>CPU</span><b>${escapeHtml(h.cpu)}</b></div><div class="check-row"><span>RAM</span><b>${escapeHtml(h.ram_gib??'unbekannt')} GB</b></div><div class="check-row"><span>SSD frei</span><b>${escapeHtml(h.home_disk_free_gib??'unbekannt')} GB</b></div>`;
+$('workerBadge').textContent=d.worker_running?'● Station aktiv':'● Station pausiert';$('workerDetail').innerHTML=`<div class="check-row"><span>Station</span><b>${escapeHtml(c.station_name||'–')}</b></div><div class="check-row"><span>System</span><b>${escapeHtml(h.os_label||h.os)} ${escapeHtml(h.os_version)}</b></div><div class="check-row"><span>ComfyUI (lokal 8188)</span><b>${h.comfy_reachable?'Erreichbar':'Nicht erreichbar'}</b></div><div class="check-row"><span>Farm-Ordner</span><b>${c.shared_root?'Eingerichtet':'Nicht verbunden'}</b></div>${d.worker_error?`<div class="mini-alert">${escapeHtml(d.worker_error)}</div>`:''}`;$('startWorker').disabled=d.worker_running||c.role==='sender';$('stopWorker').disabled=!d.worker_running;
+$('modelGrid').innerHTML=(d.models||[]).map(m=>`<article><b>${escapeHtml(m.model)}</b><small>${escapeHtml(m.usage)}</small><div class="mark">${escapeHtml(m.assessment)}</div><small>${escapeHtml(m.note)}</small></article>`).join('');
+$('senderNodes').innerHTML=(d.members||[]).length?d.members.map(n=>`<div class="check-row"><b>${escapeHtml(n.name||n.station)} · ${escapeHtml(n.app_version||'?')}</b><span>${escapeHtml(n.status||'Unbekannt')} · ${escapeHtml(n.last_seen||'–')}${n.busy?' · Job '+escapeHtml(n.busy.slice(0,10)):''}</span></div>`).join(''):'Noch keine bestätigten Stationsmeldungen.';
+let existing=$('jobTarget').value;$('jobTarget').innerHTML='<option value="auto">Automatisch (erste verfügbare)</option>'+(d.members||[]).filter(n=>['READY','BUSY','ONLINE_NOT_READY'].includes(n.status)).map(n=>`<option value="${escapeHtml(n.station)}">${escapeHtml(n.name||n.hostname||n.station)}</option>`).join('');if(Array.from($('jobTarget').options).some(o=>o.value===existing))$('jobTarget').value=existing;
+
+if(!c.onboarded)openSetup();else if(!initialNav){initialNav=true;navigate(c.role==='worker'?'worker':'sender')}}
+let userAuthenticated=false;
+function setIdentity(user){
+ userAuthenticated=!!user;
+ $('authGate').classList.toggle('hidden',!!user);
+ $('authAccount').textContent=user?((user.provider==='google'?'Google · ':'Lokal · ')+(user.name||'Profil')):'';
+ $('authLogout').style.display=user?'inline-block':'none';
+ if(!user){$('onboarding').classList.remove('on');}
+}
+async function ensureIdentity(){
+ const status=await api('/api/auth/status');
+ setIdentity(status.signed_in?status.user:null);
+ if(!status.signed_in)finishAuthBoot();
+ const google=$('authGoogle');google.disabled=!status.options?.google;
+ google.textContent=status.options?.google?'Mit Google anmelden':'Mit Google anmelden · Einrichtung erforderlich';
+ return status.signed_in;
+}
+async function loginLocal(){
+ $('authError').textContent='';
+ try{await api('/api/auth/login-local','POST',{name:$('localAuthName').value,remember:$('authRemember').checked});await ensureIdentity();await refresh()}
+ catch(e){$('authError').textContent=e.message}
+}
+function loginGoogle(){if(!$('authGoogle').disabled){location.href='/auth/google/start?remember='+($('authRemember').checked?'1':'0')}}
+async function quitRenderFarm(){
+ if(!confirm('RenderFarm Studio wirklich beenden?\nLaufende Renderjobs werden NICHT unterbrochen.\nBeim Schliessen nur dieses Browser-Tabs waere ein Worker sonst weiter aktiv.'))return;
+ try{
+   const d=await api('/api/app/quit','POST',{});
+   document.body.innerHTML='<main style="margin:12vh auto;max-width:660px;padding:30px;background:#13213a;color:#eaf3ff;border:1px solid #2b4263;border-radius:18px;font:17px system-ui"><h1>RenderFarm Studio beendet</h1><p>'+escapeHtml(d.note)+'</p><p>Du kannst diesen Tab jetzt schliessen. Zum Neustart Desktop- oder Startmenue-Symbol nutzen.</p></main>';
+ }catch(e){alert('RenderFarm bleibt geoeffnet: '+e.message)}
+}
+async function logoutAccount(){
+ if(!confirm('Dieses Gerät vom Profil abmelden? Die Farm-Aufträge und Modelle werden nicht gelöscht.'))return;
+ try{await api('/api/auth/logout','POST',{});userAuthenticated=false;setIdentity(null);await ensureIdentity()}
+ catch(e){alert(e.message)}
+}
+async function refresh(){try{
+ if(!userAuthenticated && !await ensureIdentity())return;
+ let d=await api('/api/state');fillState(d)
+ }catch(e){finishAuthBoot();if(e.message.includes('anmelden')){userAuthenticated=false;await ensureIdentity()}else console.error(e)}}
+async function workerAction(action){try{let r=await api('/api/worker','POST',{action});$('workerBadge').textContent=r.note||'Status wird geprüft';await refreshActivity()}catch(e){alert(e.message)}}async function cancelJob(id){if(!confirm('Diesen Auftrag stornieren? Ein bereits gestarteter GPU-Job wird nicht gewaltsam abgebrochen.'))return;try{await api('/api/cancel','POST',{id});$('jobActionMessage').textContent='Storno angefordert';await refresh()}catch(e){$('jobActionMessage').textContent='Storno fehlgeschlagen: '+e.message}}
+
+// Sender workflow, all existing controls preserved in role-specific panes.
+let senderMedia='video',senderInput='single';
+const OUTPUT_DIMENSIONS={'16:9':[512,288],'9:16':[288,512],'4:5':[320,400],'1:1':[384,384]};
+const OUTPUT_STEPS={fast:16,balanced:24,detail:32};
+function updateOutputSummary(){
+ const aspect=$('outputAspect').value,qual=$('outputQuality').value;
+ const [w,h]=OUTPUT_DIMENSIONS[aspect]||OUTPUT_DIMENSIONS['16:9'];
+ $('senderOutputSummary').textContent=`Wan-2.2-5B-Testprofil: ${w} × ${h} px · ${OUTPUT_STEPS[qual]} Sampling-Schritte · 16 fps. Das ist kein 4K-Export; abweichende Startbilder vorab passend zuschneiden.`;
+}
+function selectSenderMedia(media){
+ if(!['image','video','audio'].includes(media))return;
+ senderMedia=media;
+ [['image','mediaImage'],['video','mediaVideo'],['audio','mediaAudio']].forEach(([x,id])=>{
+   $(''+id).classList.toggle('on',x===media);$(''+id).setAttribute('aria-pressed',String(x===media));
+ });
+ const ready=media==='video';
+ $('senderWorkspace').classList.toggle('sender-unavailable',!ready);
+ $('senderCapabilityPane').classList.toggle('hide',ready);
+ $('senderCreateHead').querySelectorAll('.sender-switch-layout button[id^="input"]').forEach(button=>button.disabled=!ready);
+ if(!ready){
+   $('senderCapabilityTitle').textContent=media==='image'?'Bildgenerierung – geplanter Adapter':'Audio & Sprachmodelle – geplanter Adapter';
+   $('senderCapabilityInfo').textContent=media==='image'?
+     'Text-zu-Bild, Bild-zu-Bild und Bildserien benötigen einen geprüften Bild-Workflow. Der vorhandene ComfyUI-Videoadapter erzeugt keine Einzelbilder.':
+     'Text-zu-Sprache (TTS), Sprache-zu-Text, Soundeffekte und Musik benötigen eigene lokale Workflows und Lizenzprüfungen. Noch kein funktionsfähiger Audio-Renderer eingebaut.';
+ }
+ updateOutputSummary();
+}
+function selectSenderInput(kind){
+ if(!['single','sequence','project'].includes(kind))return;
+ senderInput=kind;
+ [['single','inputSingle'],['sequence','inputSequence'],['project','inputProject']].forEach(([k,id])=>{
+   $(''+id).classList.toggle('on',kind===k);$(''+id).setAttribute('aria-pressed',String(k===kind));
+ });
+ $('senderSinglePane').classList.toggle('hide',kind!=='single');
+ $('senderSequencePane').classList.toggle('hide',kind!=='sequence');
+ $('senderProjectPane').classList.toggle('hide',kind!=='project');
+}
+
+function syncRenderOptions(){let isVideo=$('jobKind').value==='comfy_video';$('imageWrap').classList.toggle('hide',!isVideo);$('renderOptions').style.display=isVideo?'grid':'none';if($('jobProfile').value==='wan21_gguf'){$('jobDuration').value='2';$('jobDuration').disabled=true}else{$('jobDuration').disabled=false;if($('jobDuration').value==='2')$('jobDuration').value='5'}}
+$('jobKind').addEventListener('change',syncRenderOptions);$('jobProfile').addEventListener('change',syncRenderOptions);
+async function checkComfy(){let e=$('comfyCheck');e.textContent='Prüfe ...';try{let data=await api('/api/preflight');e.innerHTML=Object.entries(data.profiles).map(([id,v])=>escapeHtml(id)+': '+(v.ready?'✓ ':'✕ ')+escapeHtml(v.detail)).join('<br>')}catch(err){e.textContent=err.message}}
+async function uploadRef(file){if(!file)throw Error('Bitte Referenzbild wählen');if(file.size>30*1024*1024)throw Error('Bild darf höchstens 30 MiB haben');let ext='.'+file.name.split('.').pop().toLowerCase();let r=await fetch('/api/upload',{method:'POST',headers:{'X-File-Ext':ext},body:file});let d=await r.json();if(!r.ok)throw Error(d.error||'Upload fehlgeschlagen');return d}
+async function submitLocalJob(){let b=$('localSubmit');b.disabled=true;try{if(!last?.config?.station_id)throw Error('Zuerst Renderstation konfigurieren');let r=await uploadRef($('localImage').files[0]);await api('/api/job','POST',{title:$('localTitle').value,prompt:$('localPrompt').value,kind:'comfy_video',worker:last.config.station_id,asset_id:r.asset_id,filename:r.filename,profile:$('localProfile').value,duration_s:Number($('localDuration').value)});$('localMessage').textContent='Auftrag in lokaler Warteschlange angelegt';await refresh()}catch(e){$('localMessage').textContent='Fehler: '+e.message}finally{b.disabled=false}}
+$('localProfile').addEventListener('change',()=>{if($('localProfile').value==='wan21_gguf'){$('localDuration').value='2';$('localDuration').disabled=true}else{$('localDuration').disabled=false;if($('localDuration').value==='2')$('localDuration').value='5'}});
+async function submitJob(){if(senderMedia!=='video'||senderInput!=='single')throw Error('Dieser Renderadapter unterstützt ausschließlich Video-Einzelshots.');let b=$('submitBtn');b.disabled=true;$('submitMessage').textContent='Verarbeitung …';try{let asset_id=null,filename=null,kind=$('jobKind').value;if(kind==='comfy_video'){if($('jobEndImage').files.length||$('jobReferenceVideo').files.length)throw Error('Endframe oder Referenzvideo gewählt: Dafür fehlt noch ein validierter Workflow. Diese Dateien würden beim aktuellen 5B-Start ignoriert – bitte entfernen oder Bildserie als Projekt speichern.');const file=$('jobImage').files[0];let d=file?await uploadRef(file):stagedProjectReference;if(!d)throw Error('Bitte Referenzbild auswählen oder ein Projektbild vorbereiten');asset_id=d.asset_id;filename=d.filename}await api('/api/job','POST',{title:$('jobTitle').value,prompt:$('jobPrompt').value,kind,asset_id,filename,worker:$('jobTarget').value,profile:$('jobProfile').value,duration_s:Number($('jobDuration').value),aspect_ratio:$('outputAspect').value,render_quality:$('outputQuality').value});$('submitMessage').textContent='Auftrag angelegt';stagedProjectReference=null;$('stagedProjectMessage').textContent='Referenz übernommen – für weitere Shots bitte neu auswählen.';await refresh()}catch(e){$('submitMessage').textContent='Fehler: '+e.message}finally{b.disabled=false}}
+function renderStoragePanel(d){let c=d.config||{},providers=d.storage_providers||[];
+  $('storageOverview').innerHTML='<div class="check-row"><b>Aktive Queue</b><span>'+escapeHtml(c.shared_root||'Noch nicht gewählt')+'</span></div><div class="check-row"><b>Archivziel</b><span>'+escapeHtml(c.archive_root||'Nicht eingestellt')+'</span></div><div class="check-row"><b>Archivtyp</b><span>'+escapeHtml(c.archive_type||'local')+'</span></div>';
+  let cap=d.storage_capacity||{};
+ const describe=x=>x?.available?`${x.free_gib} GiB frei / ${x.total_gib} GiB gesamt (${x.used_gib} GiB belegt)`:(x?.detail||'Kapazität unbekannt');
+ $('storageOverview').innerHTML+='<div class="check-row"><b>Farm-Speicher</b><span>'+escapeHtml(describe(cap.farm))+'</span></div><div class="check-row"><b>Archiv-Speicher</b><span>'+escapeHtml(describe(cap.archive))+'</span></div><div class="check-row"><b>Modell-Ziel</b><span>'+escapeHtml(describe(cap.models))+'</span></div>';
+ $('storageProviderCards').innerHTML=providers.map(p=>'<div class="provider"><b>'+escapeHtml(p.name)+'</b><small>'+escapeHtml(p.state)+'</small><p>'+escapeHtml(p.note)+'</p></div>').join('');
+  $('supportOverview').textContent='Dampfrad Labs · Freiwillige Unterstützung';
+  for(let id of ['supportButton','supportSettingsButton'])$(id).style.display='inline-block';
+}
+async function testStorage(){let e=$('storageTestResult');e.textContent='Prüfe ...';try{let d=await api('/api/storage-test','POST',{});e.textContent=d.result.detail}catch(err){e.textContent='Fehler: '+err.message}}
+async function archiveJob(id){if(!last?.config?.archive_root){alert('Zuerst unter Einstellungen & Speicher ein Archivziel angeben.');return}if(!confirm('Dieses fertige Video in das konfigurierte Archivziel kopieren? Das Original bleibt erhalten.'))return;try{let d=await api('/api/archive-export','POST',{job_id:id});alert(d.result.detail)}catch(err){alert(err.message)}}
+
+// A private gaming-style farm lobby: local shared directory only, no public network access.
+
+let chatDockOpen=false,chatDockFingerprint='',chatDockReadAt='',chatDockUnread=0;
+try{chatDockOpen=localStorage.getItem('renderfarm-chat-dock-open')==='yes'}catch(e){}
+function toggleDockChat(force){
+ chatDockOpen=typeof force==='boolean'?force:!chatDockOpen;
+ $('farmChatDock').classList.toggle('hide',!chatDockOpen);
+ $('farmChatDock').setAttribute('aria-hidden',String(!chatDockOpen));
+ $('chatToggle').setAttribute('aria-expanded',String(chatDockOpen));
+ document.body.classList.toggle('rf-chat-open',chatDockOpen);
+ try{localStorage.setItem('renderfarm-chat-dock-open',chatDockOpen?'yes':'no')}catch(e){}
+ if(chatDockOpen){chatDockUnread=0;$('chatUnread').style.display='none';const box=$('chatDockStream');box.scrollTop=box.scrollHeight;}
+}
+function renderDockChat(d){
+ const msgs=d.chat||[],c=d.config||{};
+ const fingerprint=String(c.shared_root||'')+'::'+msgs.map(x=>x.id||'').join('|');
+ if(chatDockFingerprint!==fingerprint){
+   const box=$('chatDockStream');
+   const wasNearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<70;
+   box.innerHTML=msgs.length?msgs.map(x=>'<div class="farm-chat-msg"><b>'+escapeHtml(x.sender||'Station')+'</b><time>'+escapeHtml(x.created||'')+'</time><p>'+escapeHtml(x.message||'')+'</p></div>').join(''):'<p class="sub">Noch keine Nachrichten in dieser Farm.</p>';
+   if(chatDockOpen && wasNearBottom)box.scrollTop=box.scrollHeight;
+   if(!chatDockOpen && chatDockFingerprint)chatDockUnread=Math.min(99,chatDockUnread+1);
+   chatDockFingerprint=fingerprint;
+ }
+ $('chatDockFarm').textContent=d.farm_profile?.name||'Private Farm';
+ $('chatDockInput').disabled=!c.shared_root;
+ $('chatDockSend').disabled=!c.shared_root;
+ $('chatDockStatus').textContent=c.shared_root?'Nur Teilnehmende mit Zugriff auf den gemeinsamen Farm-Ordner können mitlesen.':'Noch keine Farm verbunden – Chat derzeit nicht verfügbar.';
+ $('chatUnread').textContent=chatDockUnread>9?'9+':String(chatDockUnread);
+ $('chatUnread').style.display=(!chatDockOpen&&chatDockUnread>0)?'inline-block':'none';
+}
+async function sendDockChat(){
+ const field=$('chatDockInput');const message=field.value.trim();if(!message)return;
+ $('chatDockSend').disabled=true;
+ try{await api('/api/farm/chat','POST',{message});field.value='';await refresh();$('chatDockStatus').textContent='Nachricht gesendet';}
+ catch(e){$('chatDockStatus').textContent='Fehler: '+e.message;}
+ finally{$('chatDockSend').disabled=!last?.config?.shared_root;}
+}
+function finishAuthBoot(){document.documentElement.classList.remove('rf-booting');const splash=$('rfBoot');if(splash)splash.hidden=true}
+let currentFarmTab='mine';let currentChatFingerprint='';
+const farmStates={READY:'🟢 Renderbereit',BUSY:'🟡 Rendert gerade',ONLINE_NOT_READY:'🟠 Online · nicht renderbereit',PAUSED:'⏸ Pausiert',OFFLINE:'⚫ Offline',SENDER:'🔵 Sender online',INCOMPATIBLE:'⛔ Inkompatibel'};
+function farmStatusText(status){return farmStates[status]||status||'Unbekannt'}
+function selectFarmTab(tab){currentFarmTab=tab;for(let key of ['mine','join','discover']){$('farmPane'+(key==='mine'?'Mine':key==='join'?'Join':'Discover')).classList.toggle('hide',key!==tab);$('farmTab'+(key==='mine'?'My':key==='join'?'Join':'Discover')).classList.toggle('on',key===tab)}}
+
+function isNewerVersion(offered,installed='0.9.3'){
+ const parse=v=>(String(v||'').match(/^\d+\.\d+\.\d+/)||['0.0.0'])[0].split('.').map(Number);
+ const a=parse(offered),b=parse(installed);return a.some((v,i)=>v>b[i] && a.slice(0,i).every((x,j)=>x===b[j]));
+}
+function checkUpdatePopup(notice){
+ const popup=$('farmUpdatePopup');if(!popup)return;
+ if(!notice||!isNewerVersion(notice.version))return;
+ const key=String(notice.sha256||notice.version);
+ if(key===updateNoticeKey)return;
+ updateNoticeKey=key;
+ let dismissed=false;try{dismissed=sessionStorage.getItem('rf-update-dismissed:'+key)==='yes'}catch(e){}
+ if(dismissed)return;
+ $('farmUpdateTitle').textContent='RenderFarm Studio '+notice.version+' verfügbar';
+ $('farmUpdateIntro').textContent='Ein Mitglied dieser Farm hat ein Update angeboten. Größe: '+(Number(notice.size||0)/1048576).toFixed(1)+' MiB. '+(notice.notes||'');
+ popup.classList.remove('hide');
+}
+function dismissUpdateNotice(){
+ const key=updateNoticeKey;try{sessionStorage.setItem('rf-update-dismissed:'+key,'yes')}catch(e){}
+ $('farmUpdatePopup').classList.add('hide');
+}
+function downloadFarmUpdate(){dismissUpdateNotice();window.location.href='/api/update/download';}
+function toggleFarmEditor(open){const form=$('farmEditForm');if(open===undefined)open=form.classList.contains('hide');
+ if(open){const p=last?.farm_profile||{};
+   if(!last?.config?.shared_root){alert('Zuerst mit einer Farm verbinden.');return;}
+   $('farmEditName').value=p.legacy?'':(p.name||'');$('farmEditDescription').value=p.description||'';
+   $('farmEditCategory').textContent='Bereich: '+(p.category==='adult'?'18+':'Allgemein')+' · Für einen anderen Bereich separate Farm mit eigenem Basisordner erstellen.';}
+ form.classList.toggle('hide',!open);
+}
+async function saveFarmDetails(){const note=$('farmEditResult');note.textContent='Speichere …';
+ try{const r=await api('/api/farm/profile','POST',{name:$('farmEditName').value,description:$('farmEditDescription').value});
+  note.textContent=r.note;await refresh();toggleFarmEditor(false);
+ }catch(e){note.textContent='Nicht gespeichert: '+e.message}
+}
+
+function renderCommunity(d){
+ let profile=d.farm_profile||{},c=d.config||{},members=d.members||[],farms=d.known_farms||[];
+ renderDockChat(d);
+ $('activeFarmHeadline').textContent=c.shared_root?`Verbunden: ${profile.name||'Private Farm'} · ${profile.category==='adult'?'18+':'Allgemein'} · ${members.filter(n=>n.status!=='OFFLINE').length} online`:'Keine Farm verbunden. Erstelle eine private Farm oder wähle einen freigegebenen Ordner.';
+ $('myFarmCards').innerHTML=farms.length?farms.map(f=>`<div class="farm-card"><div><strong>${escapeHtml(f.profile?.name||'Farm derzeit offline')}</strong><small>${escapeHtml(f.profile?.description||'Privates Netzwerk')} · ${f.profile?.category==='adult'?'18+':'Allgemein'}</small><small>${f.reachable?'Verbunden / erreichbar':'Farm-Ordner nicht erreichbar'} ${f.path===c.shared_root?'· AKTIV':''}</small></div><button class="btn" ${!f.reachable||f.path===c.shared_root?'disabled':''} onclick="activateKnownFarm('${encodeURIComponent(f.path).replace(/'/g,'%27')}')">${f.path===c.shared_root?'Aktiv':'Verbinden'}</button></div>`).join(''):'<p class="lobby-muted">Noch keine Farmen gespeichert. Lege eine neue Farm an oder verbinde eine bereits freigegebene.</p>';
+ $('farmMemberCards').innerHTML=members.length?members.map(n=>`<div class="farm-card"><div><strong>${escapeHtml(n.name||'Station')}</strong><small>${escapeHtml(n.role||'')} · ${escapeHtml(n.last_seen||'')}</small><small>${escapeHtml(n.ready_note||'')}</small></div><span class="farm-status ${escapeHtml(n.status)}">${escapeHtml(farmStatusText(n.status))}</span></div>`).join(''):'<p class="lobby-muted">Noch keine Stationsmeldungen. Wird aktualisiert, sobald andere 0.8-Clients verbunden sind.</p>';
+ const chat=(d.chat||[]).map(x=>[x.id,x.message]).flat().join('~');
+ if(chat!==currentChatFingerprint){
+    currentChatFingerprint=chat;
+    const box=$('farmChatMessages');
+    box.innerHTML=(d.chat||[]).length?(d.chat||[]).map(x=>`<div class="chat-msg"><strong>${escapeHtml(x.sender||'Station')}</strong><time>${escapeHtml(x.created||'')}</time><p>${escapeHtml(x.message||'')}</p></div>`).join(''):'<p class="lobby-muted">Noch keine Nachrichten. Schreib die erste Nachricht an deine Farm!</p>';
+    box.scrollTop=box.scrollHeight;
+ }
+ $('farmChatInput').disabled=!c.shared_root;
+}
+async function activateKnownFarm(encoded){try{let path=decodeURIComponent(encoded);if(!confirm('Mit dieser Farm verbinden? Die aktuelle Station muss vorher pausiert sein.'))return;await api('/api/farm/join','POST',{shared_root:path});await refresh();navigate('farm');selectFarmTab('mine')}catch(e){alert(e.message)}}
+async function createCommunityFarm(){try{let path=$('farmNewRoot').value;let r=await api('/api/farm/create','POST',{shared_root:path,name:$('farmNewName').value,description:$('farmNewDescription').value,category:$('farmNewCategory').value});$('farmJoinMessage').textContent='Farm erstellt: '+r.profile.name;await refresh();selectFarmTab('mine')}catch(e){$('farmJoinMessage').textContent='Fehler: '+e.message}}
+async function joinCommunityFarm(){try{let r=await api('/api/farm/join','POST',{shared_root:$('farmJoinRoot').value});$('farmJoinMessage').textContent='Verbunden: '+r.profile.name;await refresh();selectFarmTab('mine')}catch(e){$('farmJoinMessage').textContent='Fehler: '+e.message}}
+async function leaveCurrentFarm(){if(!last?.config?.shared_root){alert('Du bist mit keiner Farm verbunden.');return}if(!confirm('Diese Farm verlassen? Es werden keine Jobs, Modelle oder Nachrichten gelöscht. Ein aktiver Worker muss vorher pausiert sein.'))return;try{await api('/api/farm/leave','POST',{});currentChatFingerprint='';await refresh();navigate('farm')}catch(e){alert(e.message)}}
+async function sendFarmChat(){let inp=$('farmChatInput'),message=inp.value.trim();if(!message)return;try{await api('/api/farm/chat','POST',{message});inp.value='';$('farmChatNote').textContent='Gesendet';await refresh()}catch(e){$('farmChatNote').textContent='Fehler: '+e.message}}
+
+syncRenderOptions();selectSenderMedia('video');selectSenderInput('single');toggleDockChat(chatDockOpen);refresh();
+// Live queue and farm presence use a lightweight endpoint, not a full model/hardware scan.
+let activityBusy=false;
+async function refreshActivity(){
+ if(!userAuthenticated||activityBusy||$('onboarding').classList.contains('on'))return;
+ activityBusy=true;
+ try{const a=await api('/api/activity');if(!last)return;
+  Object.assign(last,{jobs:a.jobs,nodes:a.nodes,members:a.members,farm_profile:a.farm_profile,update_notice:a.update_notice,chat:a.chat,worker_running:a.worker_running,worker_pause_pending:a.worker_pause_pending,active_job:a.active_job});
+  $('workerBadge').textContent=a.worker_pause_pending?'● Pause angefordert – Job läuft noch':a.worker_running?'● Station aktiv':'● Station pausiert';
+  $('startWorker').disabled=a.worker_running||last.config?.role==='sender';$('stopWorker').disabled=!a.worker_running||a.worker_pause_pending;
+  $('jobTotal').textContent=(a.jobs||[]).length;$('jobPending').textContent=(a.jobs||[]).filter(j=>['PENDING','CANCEL_REQUESTED'].includes(statusOf(j))).length;
+  $('jobDone').textContent=(a.jobs||[]).filter(j=>statusOf(j)==='DONE').length;
+  renderJobTable(last);renderCommunity(last);checkUpdatePopup(a.update_notice);
+ }catch(e){console.warn('Farm-Live-Status nicht erreichbar:',e.message)}finally{activityBusy=false}
+}
+setInterval(refreshActivity,4000);setInterval(()=>{if(!$('onboarding').classList.contains('on'))refresh()},60000);
+</script></body></html>

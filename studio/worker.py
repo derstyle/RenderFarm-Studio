@@ -1,0 +1,208 @@
+"""Local ComfyUI renderer and cooperative NAS worker. No code from queue is executed."""
+from pathlib import Path
+from urllib.request import Request,urlopen
+from urllib.parse import urlencode
+import urllib.error, json, time, uuid, random, threading, platform, os
+from farm_core import utc,load_json,load_job_state,atomic_json,list_jobs,claim,ensure,root_path,PROTOCOL_VERSION
+
+COMFY='http://127.0.0.1:8188'
+WORKFLOWS={
+ 'wan22_5b':('wan22_5b_local_api.json',{'UNETLoader':'wan2.2_ti2v_5B_fp16.safetensors','VAELoader':'wan2.2_vae.safetensors'}),
+ 'wan21_gguf':('wan21_legacy_approved_workflow.json',{'UnetLoaderGGUF':'wan2.1-i2v-14b-480p-Q3_K_S.gguf','VAELoader':'wan_2.1_vae.safetensors'})
+}
+
+def _get(path, timeout=7):
+    with urlopen(COMFY+path,timeout=timeout) as r:return json.loads(r.read())
+def _post(path, data, timeout=15):
+    body=json.dumps(data).encode('utf-8')
+    with urlopen(Request(COMFY+path,body,headers={'Content-Type':'application/json'}),timeout=timeout) as r:return json.loads(r.read())
+
+def workflow(profile):
+    if profile not in WORKFLOWS:raise ValueError('Unbekanntes Videoprofil')
+    path=Path(__file__).resolve().parent/'templates'/WORKFLOWS[profile][0]
+    doc=json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(doc,dict) or not all(isinstance(v,dict) and 'class_type' in v for v in doc.values()):
+        raise ValueError('Workflow im Paket ungültig')
+    return doc
+
+def preflight(profile):
+    """Verify local ComfyUI node classes and required model filenames; never download."""
+    wf=workflow(profile)
+    try:
+        info=_get('/object_info',timeout=14)
+    except (OSError,ValueError,urllib.error.URLError,TimeoutError) as e:
+        return {'ready':False,'detail':'ComfyUI (127.0.0.1:8188) nicht erreichbar: '+str(e)[:160]}
+    missing=sorted(set(x['class_type'] for x in wf.values())-set(info))
+    if missing:
+        note='ComfyUI-Nodes fehlen: '+', '.join(missing)
+        if 'UnetLoaderGGUF' in missing:
+            note+=' · Wan 2.1 GGUF benoetigt die optionale Erweiterung ComfyUI-GGUF (city96). Wan 2.2 5B ist davon unabhaengig.'
+        return {'ready':False,'detail':note}
+    missing_models=[]
+    for node in wf.values():
+        model_type=node['class_type'];inp=node.get('inputs',{})
+        for key in ('unet_name','clip_name','vae_name'):
+            if key not in inp:continue
+            val=inp[key]
+            if not isinstance(val,str):continue
+            spec=(info.get(model_type,{}).get('input') or {}).get('required',{}).get(key)
+            if spec and isinstance(spec,list) and spec and isinstance(spec[0],list) and val not in spec[0]:
+                missing_models.append(f'{model_type}: {val}')
+    if missing_models:return {'ready':False,'detail':'Modelle nicht im lokalen ComfyUI gefunden: '+', '.join(missing_models)}
+    return {'ready':True,'detail':'Nodes und Modellnamen in ComfyUI erkannt; GPU-Rendertest noch offen'}
+
+def _upload_image(path):
+    path=Path(path);ext=path.suffix.lower()
+    if ext not in ('.png','.jpg','.jpeg','.webp'):raise ValueError('Unzulässiges Bildformat')
+    if path.stat().st_size>30*1024*1024:raise ValueError('Bild >30 MiB')
+    boundary='rf'+uuid.uuid4().hex
+    mime='jpeg' if ext in ('.jpg','.jpeg') else ext[1:]
+    body=(f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{path.name}"\r\nContent-Type: image/{mime}\r\n\r\n').encode()+path.read_bytes()+f'\r\n--{boundary}--\r\n'.encode()
+    with urlopen(Request(COMFY+'/upload/image',data=body,headers={'Content-Type':'multipart/form-data; boundary='+boundary}),timeout=45) as r:
+        response=json.loads(r.read())
+    name=response.get('name')
+    if not isinstance(name,str) or not name:raise RuntimeError('ComfyUI Bild-Upload fehlgeschlagen')
+    return name
+
+OUTPUT_DIMENSIONS={'16:9':(512,288),'9:16':(288,512),'4:5':(320,400),'1:1':(384,384)}
+OUTPUT_QUALITY_STEPS={'fast':16,'balanced':24,'detail':32}
+
+def configure_video_output(wf,job):
+    """Explicit bounded output profiles, backwards-compatible with old jobs."""
+    aspect=job.get('aspect_ratio','16:9');quality=job.get('render_quality','balanced')
+    if aspect not in OUTPUT_DIMENSIONS or quality not in OUTPUT_QUALITY_STEPS:
+        raise RuntimeError('Unbekanntes Ausgabe-/Qualitätsprofil. Bitte Job aktualisieren.')
+    w,h=OUTPUT_DIMENSIONS[aspect]
+    wf['55']['inputs']['width'],wf['55']['inputs']['height']=w,h
+    wf['3']['inputs']['steps']=OUTPUT_QUALITY_STEPS[quality]
+    return {'width':w,'height':h,'steps':OUTPUT_QUALITY_STEPS[quality]}
+
+def render(shared,job,progress,cancel_requested,stopping):
+    profile=job.get('profile','wan22_5b');wf=workflow(profile)
+    ready=preflight(profile)
+    if not ready['ready']:raise RuntimeError(ready['detail'])
+    jid=job['id'];root=root_path(shared)
+    filename=job.get('filename')
+    if filename not in ('reference.png','reference.jpeg','reference.jpg','reference.webp'):raise RuntimeError('Referenzbild fehlt')
+    source=root/'assets'/jid/filename
+    if not source.is_file():raise RuntimeError('Bild nicht im Farm-Speicher')
+    if cancel_requested():return {'cancelled':True,'note':'Abbruch vor GPU-Start'}
+    wf['56']['inputs']['image']=_upload_image(source)
+    wf['6']['inputs']['text']=job['prompt']
+    wf['3']['inputs']['seed']=random.randrange(1,2**32)
+    configure_video_output(wf,job)
+    if profile=='wan22_5b':
+        duration=job.get('duration_s',5)
+        wf['55']['inputs']['length']=16*duration+1
+    wf['58']['inputs']['filename_prefix']='RenderFarm_'+jid[:12]
+    progress(0,'ComfyUI-Workflow wird geprüft und eingesendet')
+    response=_post('/prompt',{'prompt':wf,'client_id':'rf-'+jid},timeout=30)
+    pid=response.get('prompt_id')
+    if not pid:raise RuntimeError('ComfyUI hat Workflow abgelehnt: '+str(response.get('node_errors') or response)[:350])
+    progress(0,'ComfyUI rendert (kein verlässlicher Prozentwert verfügbar)',prompt_id=pid)
+    start=time.monotonic();last_heartbeat=0;warned=False
+    while time.monotonic()-start<7200:
+        # Worker stop = pause new tasks, do not globally interrupt ComfyUI.
+        if cancel_requested() and not warned:
+            warned=True
+            progress(0,'Storno angefordert. Laufender ComfyUI-Job wird NICHT global unterbrochen.',prompt_id=pid,state='CANCEL_REQUESTED')
+        if time.monotonic()-last_heartbeat>8:
+            progress(0,'GPU arbeitet; Fortschritt wird erst bei Ergebnis bestätigt' if not warned else 'Storno wartet auf sicheren Abschluss',prompt_id=pid,state='CANCEL_REQUESTED' if warned else 'RUNNING')
+            last_heartbeat=time.monotonic()
+        try:history=_get('/history/'+pid,timeout=12)
+        except (urllib.error.URLError,OSError,TimeoutError):
+            time.sleep(3);continue
+        record=(history or {}).get(pid)
+        if record:
+            status=record.get('status') or {}
+            if status.get('status_str')=='error':raise RuntimeError('ComfyUI-Fehler: '+str(status.get('messages',[]))[:240])
+            out=[]
+            for outputs in (record.get('outputs') or {}).values():
+                for key in ('videos','gifs','images'):out.extend(outputs.get(key) or [])
+            matches=[x for x in out if isinstance(x,dict) and str(x.get('filename','')).lower().endswith(('.mp4','.webm','.mov','.gif'))]
+            if not matches:raise RuntimeError('ComfyUI hat keine Videodatei in der History gemeldet')
+            item=matches[0];file=str(item.get('filename',''));suffix=Path(file).suffix.lower()
+            query=urlencode({'filename':file,'subfolder':item.get('subfolder',''),'type':item.get('type','output')})
+            output=root/'outputs'/('RF_'+jid[:8]+'_'+profile+suffix)
+            tmp=output.with_name(output.name+'.partial.'+uuid.uuid4().hex)
+            try:
+                with urlopen(COMFY+'/view?'+query,timeout=90) as response,tmp.open('xb') as f:
+                    total=0
+                    while True:
+                        chunk=response.read(1024*1024)
+                        if not chunk:break
+                        total+=len(chunk)
+                        if total>1024**3:raise RuntimeError('Video über 1 GiB – Transfer abgebrochen')
+                        f.write(chunk)
+                    f.flush();os.fsync(f.fileno())
+                if total==0:raise RuntimeError('Videoausgabe leer')
+                os.replace(tmp,output)
+            finally:tmp.unlink(missing_ok=True)
+            return {'output':output.name,'late_cancel':bool(warned)}
+        time.sleep(3)
+    raise TimeoutError('ComfyUI meldet nach 2 Stunden noch kein Ergebnis; manueller Check erforderlich')
+
+class Worker:
+    def __init__(self,get_config):
+        self.get_config=get_config;self.stop=threading.Event();self.thread=None;self.last_error='';self.active_job=None
+    def running(self):return bool(self.thread and self.thread.is_alive())
+    def start(self):
+        if self.running():
+            if self.stop.is_set():
+                raise ValueError('Worker wartet noch auf sicheren Abschluss des aktuellen Jobs. Bitte erst danach erneut starten.')
+            return
+        self.stop.clear();self.thread=threading.Thread(target=self.loop,daemon=True);self.thread.start();threading.Thread(target=self.heartbeat,daemon=True).start()
+    def close(self):self.stop.set()
+    def heartbeat(self):
+        while self.running():
+            cfg=self.get_config()
+            try:
+                root=ensure(cfg['shared_root'])
+                station=cfg['station_id']
+                atomic_json(root/'stations'/(station+'.json'),{
+                    'station':station,'hostname':cfg.get('station_name',station),
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.3-unified','last_seen':utc(),
+                    'online':True,'busy':self.active_job,'profiles':['wan21_gguf','wan22_5b']})
+            except (OSError,ValueError,TypeError) as exc:self.last_error=str(exc)
+            time.sleep(12)
+    def loop(self):
+        while not self.stop.is_set():
+            cfg=self.get_config();shared=cfg.get('shared_root');station=cfg['station_id']
+            try:
+                root=ensure(shared)
+                atomic_json(root/'stations'/(station+'.json'),{'station':station,'hostname':cfg.get('station_name',station),
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.3-unified','last_seen':utc(),'online':True,'busy':self.active_job,
+                    'profiles':['wan21_gguf','wan22_5b']})
+                for job in list_jobs(shared):
+                    if self.stop.is_set():break
+                    if job.get('station') not in ('auto',station):continue
+                    state=(job.get('status') or {}).get('state') or job.get('state','PENDING')
+                    if state!='PENDING':continue
+                    jid=job['id'];folder=root/'queue'/jid
+                    if not claim(shared,jid,station):continue
+                    self.active_job=jid
+                    started=utc()
+                    def update(percent,detail,state='RUNNING',prompt_id=None):
+                        atomic_json(folder/'state.json',{'state':state,'station':station,'updated':utc(),
+                            'progress':percent,'detail':detail,'prompt_id':prompt_id,'started':started,'station_name':cfg.get('station_name',station)})
+                    try:
+                        if (folder/'cancel.json').exists():update(0,'Vor Start storniert','CANCELLED')
+                        elif job['kind']=='connectivity':
+                            report='RenderFarm NAS-TEST (KEIN VIDEO)\nStation: '+station+'\nJob: '+jid+'\nUTC: '+utc()+'\n'
+                            (root/'outputs'/(jid[:8]+'_connectivity.txt')).write_text(report,encoding='utf-8')
+                            update(100,'Dateiübertragung bestätigt; kein KI-Video erzeugt','DONE')
+                        elif job['kind']=='comfy_video':
+                            outcome=render(shared,job,update,lambda:(folder/'cancel.json').exists(),self.stop)
+                            if outcome.get('cancelled'):update(0,outcome['note'],'CANCELLED')
+                            else:
+                                note='Video: '+outcome['output']
+                                if outcome.get('late_cancel'):note+=' · Storno zu spät: Render wurde beendet'
+                                update(100,note,'CANCELLED' if outcome.get('late_cancel') else 'DONE')
+                                latest=load_job_state(folder)
+                                latest['output']=outcome['output']
+                                atomic_json(folder/'state.json',latest)
+                        else:raise ValueError('Unbekannter Jobtyp')
+                    except Exception as exc:update(0,str(exc)[:400],'ERROR')
+                    finally:self.active_job=None
+            except (OSError,ValueError,TypeError) as exc:self.last_error=str(exc)
+            self.stop.wait(2)

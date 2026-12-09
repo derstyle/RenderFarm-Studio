@@ -1,0 +1,639 @@
+"""RenderFarm Studio Unified 0.9.3: one-folder private farm setup."""
+from pathlib import Path
+from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
+from urllib.parse import urlparse,parse_qs
+import argparse,json,uuid,threading,os,sys,platform,time,re,html,tempfile
+from desktop_browser import open_renderfarm
+from farm_core import load_json,atomic_json,list_jobs,list_nodes,create_job,cancel,remove_finished_job,retry_pending_cleanup,ensure,is_transfer_path,reject_transfer_path
+from hardware import detect,recommendations
+from worker import Worker,preflight
+from comfy_service import ComfyManager,discover,shared_models_dir,diagnostic,suggested_shared_model_dirs
+from model_hub import DownloadManager,catalog_public
+from desktop_dialog import pick_folder
+from storage import PROVIDERS,ARCHIVE_TYPES,archive_target,test_farm,export_video,capacity
+from farm_setup import inspect_base,prepare_base,farm_key
+from farm_social import create_farm,join_farm,profile,leave_farm,list_members,list_messages,send_message,write_presence,save_farm_profile
+from identity import Sessions,cookie_header,google_client_id,google_available
+from service_lifecycle import register, unregister
+from project_import import import_project,list_projects,stage_image,submit_project_shots,delete_project,import_frame_sequence,MAX_ZIP
+from update_hub import announce,current,download_path
+
+APP=Path(__file__).resolve().parent
+CFG=Path.home()/'.renderfarm_studio_unified_alpha08'/'config.json'
+OLD_CFG=Path.home()/'.renderfarm_studio_unified_alpha07'/'config.json'
+OLDER_CFG=Path.home()/'.renderfarm_studio_unified_alpha06'/'config.json'
+SUPPORT_URL='https://buymeacoffee.com/dampfradlabs'
+PROJECT_URL='https://github.com/derstyle/RenderFarm-Studio'
+DEFAULT={'role':None,'shared_root':'','station_id':'rf'+uuid.uuid4().hex[:12], 'station_name':'Renderstation','onboarded':False,'model_policy':'manual','comfy_path':'','comfy_autostart':False,'archive_root':'','archive_type':'local','shared_models_root':'','model_download_root':'','known_farms':[],'farm_preferences':{}}
+
+def load_cfg():
+    data=load_json(CFG,None)
+    if data is None:
+        previous=load_json(OLD_CFG,None)
+        if previous is None:previous=load_json(OLDER_CFG,{}) or {}
+        data={key:value for key,value in previous.items() if key in DEFAULT}
+    data={**DEFAULT,**data}
+    # Never inherit automatic GPU process startup from older builds.
+    data['comfy_autostart']=False
+    if not isinstance(data.get('farm_preferences'),dict):data['farm_preferences']={}
+    # Never reconnect to the external transfer folder after an update.
+    if is_transfer_path(data.get('shared_root')):
+        data.update(shared_root='',onboarded=False)
+    for key in ('archive_root','shared_models_root','model_download_root','comfy_path'):
+        if is_transfer_path(data.get(key)):data[key]=''
+    data['known_farms']=[p for p in (data.get('known_farms') or []) if isinstance(p,str) and not is_transfer_path(p)]
+    for key,prefs in list(data['farm_preferences'].items()):
+        if is_transfer_path(key) or not isinstance(prefs,dict):data['farm_preferences'].pop(key);continue
+        for name in ('archive_root','shared_models_root','model_download_root'):
+            if is_transfer_path(prefs.get(name)):prefs[name]=''
+    if data.get('shared_root'):
+        key=farm_key(data['shared_root'])
+        if key not in data['farm_preferences']:
+            data['farm_preferences'][key]={k:data.get(k,'') for k in ('archive_root','archive_type','shared_models_root','model_download_root')}
+    if data.get('shared_root') and not data.get('known_farms'):
+        data['known_farms']=[data['shared_root']]
+    return data
+CONFIG=load_cfg()
+# Read-only discovery, never overwrite a user-selected path.
+if not CONFIG.get('comfy_path'):
+    _auto_comfy=discover()
+    if _auto_comfy:CONFIG['comfy_path']=str(_auto_comfy)
+# Read-only NAS model search: prefer user's existing explicit selection.
+if not CONFIG.get('shared_models_root') and CONFIG.get('shared_root'):
+    _proposals=suggested_shared_model_dirs(CONFIG['shared_root'])
+    if len(_proposals)==1:CONFIG['shared_models_root']=_proposals[0]
+# persist station identity even before initial setup
+atomic_json(CFG,CONFIG)
+C_LOCK=threading.RLock()
+WORKER=Worker(lambda:CONFIG.copy())
+COMFY_MANAGER=ComfyManager()
+DOWNLOAD_MANAGER=DownloadManager()
+SESSIONS=Sessions(CFG.parent)
+# Hardware is inventory, not a heartbeat.  Detect once per app process;
+# `/api/hardware?refresh=1` is the user-triggered refresh endpoint.
+LAST_HARDWARE={'value':None}
+LAST_PREFLIGHT={'checked_at':0,'profiles':{}}
+SHUTDOWN_LOCK=threading.RLock()
+SHUTTING_DOWN=threading.Event()
+SERVICE_INFO={}
+SERVER_REF={'server':None}
+def cached_hardware():
+    if LAST_HARDWARE['value'] is None:
+        LAST_HARDWARE['value']=detect()
+    return LAST_HARDWARE['value']
+
+def model_storage_path():
+    selected=CONFIG.get('model_download_root','') or CONFIG.get('shared_models_root','')
+    if selected:return selected
+    detected=discover(CONFIG.get('comfy_path',''))
+    return str(detected/'models') if detected else ''
+
+def station_setup_status(root):
+    cfg=CONFIG.copy()
+    comfy=COMFY_MANAGER.status(cfg.get('comfy_path',''))
+    steps=[]
+    if not root or not Path(root).is_dir():
+        steps.append({'ok':False,'title':'Farm-Speicher verbinden','detail':'Vorhandenen lokalen/NAS-Ordner waehlen; Sender und Worker nutzen dieselbe Farm-Basis.'})
+    else:
+        steps.append({'ok':True,'title':'Farm-Speicher verbunden','detail':'Ordner vorhanden. Fuer Mehrrechnerbetrieb Schreibrechte auf beiden PCs pruefen.'})
+    steps.append({'ok':bool(comfy.get('found')),'title':'ComfyUI-Installation erkennen',
+                  'detail':comfy.get('path') or 'ComfyUI fehlt oder der portable Ordner wurde nicht gefunden. Unter Modelle & Installation Ordner waehlen.'})
+    steps.append({'ok':bool(comfy.get('reachable')),'title':'ComfyUI laeuft lokal',
+                  'detail':'127.0.0.1:8188 erreichbar' if comfy.get('reachable') else 'ComfyUI jetzt starten, danach Modelle und Nodes pruefen. Eine laufende Station ohne ComfyUI kann nur NAS-Tests machen.'})
+    path=cfg.get('shared_models_root','')
+    if path:
+        steps.append({'ok':bool(shared_models_dir(path)),'title':'Gemeinsame Modelle',
+                      'detail':'Gemeinsamer Modellordner erreichbar' if shared_models_dir(path) else 'NAS-Modellordner nicht erreichbar; Laufwerksverbindung pruefen.'})
+    else:
+        steps.append({'ok':True,'title':'Modelle',
+                      'detail':'Lokale ComfyUI-Modelle verwenden oder optional einen NAS-Modellordner verbinden.'})
+    if not path:
+        suggestions=suggested_shared_model_dirs(root)
+        if suggestions:
+            steps.append({'ok':True,'title':'NAS-Modelle gefunden',
+                          'detail':'Vorhandene Ordner in der Nähe der Farm: '+', '.join(suggestions[:2])+'; unter Modelle & Installation übernehmen.'})
+    fresh=bool(time.monotonic()-LAST_PREFLIGHT['checked_at']<300)
+    ready_5b=fresh and bool(LAST_PREFLIGHT['profiles'].get('wan22_5b',{}).get('ready'))
+    if comfy.get('reachable'):
+        if fresh:
+            note=LAST_PREFLIGHT['profiles'].get('wan22_5b',{}).get('detail','Noch nicht geprueft')
+        else:
+            note='Bitte "ComfyUI / Modelle pruefen" anklicken; Nodes und Gewichte muessen mit dem echten ComfyUI abgeglichen werden.'
+        steps.append({'ok':ready_5b,'title':'Wan 2.2 5B · Modell & Nodes geprueft','detail':note})
+    steps.append({'ok':WORKER.running(),'title':'Renderstation aktiviert',
+                  'detail':'Worker aktiv' if WORKER.running() else 'Station starten, sobald ComfyUI und Modellprofil bereit sind.'})
+    return {'steps':steps,'ready_to_render':bool(root and comfy.get('reachable') and WORKER.running() and ready_5b),
+            'note':'Renderbereit ist erst nach erfolgreicher Modell-/Node-Pruefung und echtem GPU-Test bestaetigt.'}
+
+def respond(handler,code,data,cookie=None):
+    raw=json.dumps(data,ensure_ascii=False).encode('utf-8')
+    handler.send_response(code)
+    if cookie:handler.send_header('Set-Cookie',cookie)
+    handler.send_header('Referrer-Policy','no-referrer')
+    for k,v in [('Content-Type','application/json; charset=utf-8'),('Content-Length',str(len(raw))),('Cache-Control','no-store'),('X-Content-Type-Options','nosniff')]:handler.send_header(k,v)
+    handler.end_headers();handler.wfile.write(raw)
+
+def safe_farm_profile(root):
+    try:return profile(root) if root else None
+    except (OSError,ValueError):return None
+
+def known_farms_public(cfg):
+    out=[]
+    for folder in cfg.get('known_farms',[])[:25]:
+        if not isinstance(folder,str):continue
+        data=safe_farm_profile(folder)
+        out.append({'path':folder,'reachable':data is not None,'profile':data})
+    return out
+
+def remember_farm(folder):
+    paths=[p for p in CONFIG.get('known_farms',[]) if isinstance(p,str) and p!=folder]
+    CONFIG['known_farms']=([folder]+paths)[:25]
+
+FARM_LOCAL_KEYS=('archive_root','archive_type','shared_models_root','model_download_root')
+def keep_farm_preferences():
+    old=CONFIG.get('shared_root','')
+    if old:
+        CONFIG.setdefault('farm_preferences',{})[farm_key(old)]={k:CONFIG.get(k,'') for k in FARM_LOCAL_KEYS}
+
+def activate_farm(base):
+    """Store per-station choices for old farm, restore new farm choices.
+    Nothing is moved or removed from either Farm. Only the local profile changes.
+    """
+    old=CONFIG.get('shared_root','')
+    keep_farm_preferences()
+    if old and old!=base and not WORKER.running() and not WORKER.active_job:
+        leave_farm(old,CONFIG['station_id'])
+    CONFIG['shared_root']=base
+    prefs=CONFIG.setdefault('farm_preferences',{}).get(farm_key(base))
+    if prefs is None:
+        folder=Path(base)/'Archiv'
+        hints=suggested_shared_model_dirs(base)
+        prefs={'archive_root':str(folder) if folder.is_dir() else '',
+               'archive_type':'nas' if str(base).startswith('\\') else 'local',
+               'shared_models_root':hints[0] if len(hints)==1 else '',
+               'model_download_root':''}
+    for k in FARM_LOCAL_KEYS:CONFIG[k]=prefs.get(k,'')
+    keep_farm_preferences()
+    remember_farm(base)
+
+# Presence is independent of worker start: senders appear in the farm too.
+def presence_loop():
+    last_profile_check=0;last_cleanup=0;ready=False;note='Worker nicht gestartet'
+    while not SHUTTING_DOWN.is_set():
+        cfg=CONFIG.copy()
+        root=cfg.get('shared_root','')
+        if cfg.get('onboarded') and root and safe_farm_profile(root) is not None:
+            try:
+                running=WORKER.running()
+                if running and cfg.get('role') in ('worker','solo'):
+                    if time.monotonic()-last_profile_check>=35:
+                        last_profile_check=time.monotonic()
+                        if not COMFY_MANAGER.status(cfg.get('comfy_path','')).get('reachable'):
+                            ready=False;note='ComfyUI nicht erreichbar'
+                        else:
+                            d=preflight('wan22_5b')
+                            ready=bool(d.get('ready'));note=d.get('detail','Unbekannter Modellstatus')
+                else:
+                    ready=False;note='Worker pausiert' if cfg.get('role')!='sender' else 'Sender online'
+                    last_profile_check=0
+                write_presence(root,cfg['station_id'],cfg['station_name'],cfg['role'],running,WORKER.active_job,ready,note)
+            except (ValueError,OSError,TypeError) as exc: pass
+            if time.monotonic()-last_cleanup>60:
+                last_cleanup=time.monotonic()
+                try:retry_pending_cleanup(root,WORKER.active_job,limit=2)
+                except (ValueError,OSError):pass
+        SHUTTING_DOWN.wait(7)
+
+def graceful_shutdown():
+    """Never stop a live render; pause idle workers, remove presence, close HTTP server."""
+    with SHUTDOWN_LOCK:
+        if SHUTTING_DOWN.is_set():return False,'RenderFarm wird bereits beendet'
+        if WORKER.active_job:return False,'Ein Renderjob laeuft. Bitte erst fertigstellen oder sicher abbrechen.'
+        WORKER.close()
+        if WORKER.thread and WORKER.thread.is_alive():WORKER.thread.join(timeout=4)
+        if WORKER.active_job or WORKER.running():return False,'Worker ist noch aktiv. RenderFarm bleibt offen.'
+        SHUTTING_DOWN.set()
+        root=CONFIG.get('shared_root','')
+        if root:
+            try:leave_farm(root,CONFIG['station_id'])
+            except (ValueError,OSError):pass
+        server=SERVER_REF.get('server')
+        if server:threading.Thread(target=server.shutdown,name='rf-shutdown',daemon=True).start()
+        return True,'RenderFarm wird beendet. NAS-Auftraege und Modelle bleiben erhalten.'
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def _local_only(self):
+        host=self.headers.get('Host','').split(':')[0].strip('[]')
+        if host not in ('127.0.0.1','localhost','::1'):return False
+        origin=self.headers.get('Origin')
+        if origin and not re.fullmatch(r'http://(?:127\.0\.0\.1|localhost|\[::1\]):\d+',origin):return False
+        return True
+    def _user(self):
+        return SESSIONS.get(self.headers.get('Cookie',''))
+    def _redirect(self,url,cookie=None):
+        self.send_response(303)
+        self.send_header('Location',url)
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Referrer-Policy','no-referrer')
+        if cookie:self.send_header('Set-Cookie',cookie)
+        self.send_header('Content-Length','0')
+        self.end_headers()
+    def _login_error(self,detail):
+        message=html.escape(str(detail)[:350])
+        raw=('<!doctype html><html lang="de"><meta charset="utf-8"><title>Login fehlgeschlagen</title>'
+             '<body style="font:16px system-ui;background:#081022;color:#eaf3ff;max-width:680px;margin:70px auto">'
+             '<h1>Anmeldung nicht abgeschlossen</h1><p>'+message+'</p><p><a style="color:#54e3ef" href="/">Zurück zur RenderFarm</a></p></body></html>').encode()
+        self.send_response(400);self.send_header('Content-Type','text/html; charset=utf-8')
+        self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(raw)))
+        self.end_headers();self.wfile.write(raw)
+    def do_GET(self):
+        if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
+        path=urlparse(self.path).path
+        if path=='/api/build-info':
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.3-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+        if path=='/api/auth/status':
+            user=self._user()
+            return respond(self,200,{'signed_in':bool(user),'user':user,'options':{
+                'local':True,'google':google_available(),'apple':False,'github':False},
+                'note':'Lokales Profil ist keine verifizierte Online-Identität. Google erfordert eine registrierte App. Apple benötigt einen sicheren HTTPS-Anmeldedienst.'})
+        if path=='/auth/google/start':
+            try:
+                if not google_available():raise ValueError('Google-Anmeldung ist noch nicht eingerichtet. Siehe LOGIN_SETUP.md.')
+                client_id=google_client_id()
+                remember=parse_qs(urlparse(self.path).query).get('remember',['0'])[0]=='1'
+                url=SESSIONS.begin_google(client_id,f'http://127.0.0.1:{self.server.server_port}/auth/google/callback',remember)
+                return self._redirect(url)
+            except (ValueError,OSError) as e:return self._login_error(e)
+        if path=='/auth/google/callback':
+            query=parse_qs(urlparse(self.path).query)
+            if 'error' in query:return self._login_error('Anmeldung abgebrochen oder von Google abgelehnt')
+            try:
+                token,remember=SESSIONS.finish_google(google_client_id(),query.get('state',[''])[0],query.get('code',[''])[0])
+                return self._redirect('/',cookie_header(token,remember))
+            except Exception as e:return self._login_error('Google-Anmeldung nicht möglich: '+str(e))
+        if path.startswith('/api/') and not self._user():
+            return respond(self,401,{'error':'Bitte zuerst anmelden'})
+        if path=='/api/update/download':
+            try: source,meta=download_path(CONFIG['shared_root'])
+            except (OSError,ValueError) as ex:return respond(self,404,{'error':str(ex)})
+            self.send_response(200)
+            self.send_header('Content-Type','application/zip')
+            self.send_header('Content-Disposition','attachment; filename="'+source.name+'"')
+            self.send_header('Content-Length',str(source.stat().st_size))
+            self.send_header('Cache-Control','no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.end_headers()
+            with source.open('rb') as f:
+                while part:=f.read(1024**2):self.wfile.write(part)
+            return
+        if path=='/api/activity':
+            root=CONFIG.get('shared_root','')
+            return respond(self,200,{'jobs':list_jobs(root,limit=500),'nodes':list_nodes(root),
+                'members':list_members(root),'farm_profile':safe_farm_profile(root),
+                'update_notice':current(root),'worker_running':WORKER.running(),
+                'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),
+                'active_job':WORKER.active_job,
+                'station_id':CONFIG.get('station_id'),'shared_root':root,
+                'chat':list_messages(root,limit=40),'server_time':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()})
+        if path=='/api/state':
+            root=CONFIG['shared_root']
+            h=cached_hardware();data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':list_members(root),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.3-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path','')),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+                 'station_setup':station_setup_status(root)}
+            return respond(self,200,data)
+        if path.startswith('/api/result/'):
+            jid=path.split('/')[-1]
+            if not re.fullmatch(r'[a-f0-9]{32}',jid):return respond(self,400,{'error':'Job-ID ungültig'})
+            root=CONFIG['shared_root']
+            job=next((x for x in list_jobs(root) if x['id']==jid),None)
+            if not job or job.get('kind')!='comfy_video' or job.get('status',{}).get('state')!='DONE':
+                return respond(self,404,{'error':'Kein bestätigtes Video'})
+            name=job['status'].get('output','')
+            if not isinstance(name,str) or not re.fullmatch(r'RF_[a-f0-9]{8}_(?:wan22_5b|wan21_gguf)\.(?:mp4|webm|mov|gif)',name):
+                return respond(self,404,{'error':'Ausgabedatei fehlt'})
+            from farm_core import root_path
+            video=root_path(root)/'outputs'/name
+            if not video.is_file():return respond(self,404,{'error':'Video nicht vorhanden'})
+            mime={'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.gif':'image/gif'}[video.suffix]
+            self.send_response(200)
+            self.send_header('Content-Type',mime)
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Content-Length',str(video.stat().st_size))
+            self.send_header('Content-Disposition','attachment; filename="'+name+'"')
+            self.end_headers()
+            with video.open('rb') as f:
+                while chunk:=f.read(1024*1024):self.wfile.write(chunk)
+            return
+        if path=='/api/storage-providers':return respond(self,200,{'providers':PROVIDERS,'archive_root':CONFIG.get('archive_root',''),'archive_type':CONFIG.get('archive_type','local'),'farm_capacity':capacity(CONFIG.get('shared_root',''))})
+        if path=='/api/model-catalog':return respond(self,200,{'catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'download':DOWNLOAD_MANAGER.status()})
+        if path=='/api/hardware':
+            if 'refresh=1' in urlparse(self.path).query:LAST_HARDWARE.update(value=None)
+            h=cached_hardware();return respond(self,200,{'hardware':h,'models':recommendations(h),'checked_at':time.time()})
+        if path=='/api/preflight':
+            profiles={p:preflight(p) for p in ('wan22_5b','wan21_gguf')}
+            LAST_PREFLIGHT.update(checked_at=time.monotonic(),profiles=profiles)
+            return respond(self,200,{'profiles':profiles})
+        if path=='/':path='/index.html'
+        if path.startswith('/assets/'):
+            p=(APP/'web'/path.lstrip('/')).resolve()
+        elif path=='/index.html':p=APP/'web'/'index.html'
+        else:return respond(self,404,{'error':'Unbekannter Pfad'})
+        try:
+            if not p.is_relative_to((APP/'web').resolve()) or not p.is_file():raise OSError()
+            data=p.read_bytes()
+        except OSError:return respond(self,404,{'error':'Datei fehlt'})
+        m='text/html' if p.suffix=='.html' else 'image/png' if p.suffix=='.png' else 'text/plain'
+        self.send_response(200);self.send_header('Content-Type',m);self.send_header('Content-Length',str(len(data)));self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
+    def do_POST(self):
+        if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
+        try:size=int(self.headers.get('Content-Length','0'))
+        except ValueError:return respond(self,400,{'error':'Dateigröße ungueltig'})
+        path=urlparse(self.path).path
+        binary=path in ('/api/upload','/api/project/import','/api/update/announce')
+        max_size=MAX_ZIP if path in ('/api/project/import','/api/update/announce') else 32*1024*1024
+        if size<=0 or size>max_size:return respond(self,413,{'error':'Ungültige Dateigröße (Projekt/Update max. 256 MiB)'})
+        if binary:
+            if path=='/api/upload':
+                if self.headers.get('Content-Type','').split(';')[0].lower() not in ('image/png','image/jpeg','image/webp','application/octet-stream'):
+                    pass # Legacy image upload checks content signatures below.
+            elif self.headers.get('Content-Type','').split(';')[0].strip().lower()!='application/zip':
+                return respond(self,415,{'error':'ZIP-Datei erforderlich'})
+        elif self.headers.get('Content-Type','').split(';')[0].strip().lower()!='application/json':
+            return respond(self,415,{'error':'JSON Content-Type erforderlich'})
+        if path=='/api/service/shutdown':
+            import secrets
+            provided=self.headers.get('X-RenderFarm-Control','')
+            expected=SERVICE_INFO.get('control_token','')
+            if not expected or not secrets.compare_digest(provided,expected):
+                return respond(self,403,{'error':'Nur der lokale RenderFarm-Dienstmanager darf diese Funktion nutzen.'})
+            self.rfile.read(size)
+            ok,note=graceful_shutdown()
+            return respond(self,200 if ok else 409,{'ok':ok,'note':note,'error':note if not ok else None})
+        if path=='/api/auth/login-local':
+            try:
+                payload=json.loads(self.rfile.read(size))
+                remember=payload.get('remember') is True
+                token=SESSIONS.local(payload.get('name',''),remember)
+                return respond(self,200,{'ok':True,'user':SESSIONS.get(f'renderfarm_local_session={token}')},cookie_header(token,remember))
+            except (ValueError,TypeError) as e:return respond(self,400,{'error':str(e)})
+        if path=='/api/auth/logout':
+            SESSIONS.logout(self.headers.get('Cookie',''))
+            return respond(self,200,{'ok':True},cookie_header(clear=True))
+        if not self._user():return respond(self,401,{'error':'Bitte zuerst anmelden'})
+        if path in ('/api/project/import','/api/update/announce'):
+            root=CONFIG.get('shared_root','')
+            if not root:return respond(self,400,{'error':'Farm-Speicher fehlt'})
+            if CONFIG.get('role') not in ('sender','solo'):
+                return respond(self,403,{'error':'Nur Sender oder Solo duerfen Pakete bereitstellen'})
+            temp=None
+            try:
+                with tempfile.NamedTemporaryFile(prefix='rf-upload-',suffix='.zip',delete=False) as tmp:
+                    temp=Path(tmp.name)
+                    remaining=size
+                    while remaining:
+                        buf=self.rfile.read(min(1024**2,remaining))
+                        if not buf:raise ValueError('Upload unvollstaendig')
+                        tmp.write(buf);remaining-=len(buf)
+                if path=='/api/project/import':
+                    from urllib.parse import unquote
+                    filename=unquote(self.headers.get('X-File-Name','Projekt.zip'))
+                    result=import_project(root,temp,filename)
+                    return respond(self,200,{'ok':True,'project':result})
+                version=self.headers.get('X-RenderFarm-Version','')
+                notes=self.headers.get('X-Update-Notes','')
+                result=announce(root,temp,version,notes)
+                return respond(self,200,{'ok':True,'update':result})
+            except (ValueError,OSError,TypeError) as exc:
+                return respond(self,400,{'error':str(exc)[:300]})
+            finally:
+                if temp:temp.unlink(missing_ok=True)
+        if path=='/api/upload':
+            root=CONFIG['shared_root']
+            if not root:return respond(self,400,{'error':'Farm-Speicher fehlt'})
+            ext=self.headers.get('X-File-Ext','.png').lower()
+            if ext not in ('.png','.jpg','.jpeg','.webp'):return respond(self,400,{'error':'Nur Bilder erlaubt'})
+            blob=self.rfile.read(size)
+            check={'.png':blob[:8]==b'\x89PNG\r\n\x1a\n','.jpg':blob[:3]==b'\xff\xd8\xff','.jpeg':blob[:3]==b'\xff\xd8\xff','.webp':blob[:4]==b'RIFF' and blob[8:12]==b'WEBP'}
+            if not check[ext]:return respond(self,400,{'error':'Dateiformat stimmt nicht'})
+            token=uuid.uuid4().hex;dir=ensure(root)/'assets'/token;dir.mkdir(parents=True,exist_ok=True)
+            (dir/('reference'+ext)).write_bytes(blob)
+            # stage key is used by job submit; clean only on explicit request
+            return respond(self,200,{'asset_id':token,'filename':'reference'+ext})
+        try:payload=json.loads(self.rfile.read(size))
+        except (ValueError,UnicodeDecodeError):return respond(self,400,{'error':'Ungültiges JSON'})
+        try:
+            if path=='/api/project/start-shots':
+                if CONFIG.get('role') not in ('sender','solo'):raise ValueError('Nur Sender/Solo duerfen Projekt-Shots verteilen')
+                if not CONFIG.get('shared_root'):raise ValueError('Farm-Speicher fehlt')
+                result=submit_project_shots(CONFIG['shared_root'],str(payload.get('project_id','')),
+                    payload.get('shot_ids'),str(payload.get('worker','auto')),str(payload.get('profile','wan22_5b')),
+                    str(payload.get('aspect_ratio','16:9')),str(payload.get('render_quality','balanced')))
+                return respond(self,200,{'ok':not result['errors'],'result':result})
+            if path=='/api/project/stage-image':
+                if CONFIG.get('role') not in ('sender','solo'):raise ValueError('Projektbilder nur in Sender/Solo-Rolle bereitstellen')
+                if not CONFIG.get('shared_root'):raise ValueError('Farm-Speicher fehlt')
+                result=stage_image(CONFIG['shared_root'],str(payload.get('project_id','')),str(payload.get('image','')))
+                return respond(self,200,{'ok':True,'reference':result})
+            if path=='/api/app/quit':
+                ok,note=graceful_shutdown()
+                return respond(self,200 if ok else 409,{'ok':ok,'note':note,'error':note if not ok else None})
+            if path=='/api/farm/profile':
+                if not CONFIG.get('shared_root'):raise ValueError('Keine Farm verbunden')
+                result=save_farm_profile(CONFIG['shared_root'],CONFIG['station_id'],str(payload.get('name','')),str(payload.get('description','')))
+                return respond(self,200,{'ok':True,'profile':result,'note':'Farmname gespeichert. Alle Stationen in dieser Farm sehen ihn beim naechsten Statusabruf.'})
+            if path=='/api/farm/create':
+                if WORKER.running() or WORKER.active_job:raise ValueError('Worker und aktiven GPU-Job vor Farmwechsel sicher beenden')
+                wanted=inspect_base(str(payload.get('shared_root','')).strip())
+                if wanted['status']=='existing':raise ValueError('Bereits vorhandene Farm erkannt: bitte Verbinden wählen. Keine Daten verändert.')
+                root=prepare_base(wanted['path'])['path']
+                p=create_farm(root,CONFIG['station_id'],str(payload.get('name','')),str(payload.get('description','')),str(payload.get('category','general')))
+                activate_farm(root)
+                CONFIG['onboarded']=True
+                atomic_json(CFG,CONFIG)
+                return respond(self,200,{'ok':True,'profile':p})
+            if path=='/api/farm/join':
+                if WORKER.running() or WORKER.active_job:raise ValueError('Worker und aktiven GPU-Job vor Farmwechsel sicher beenden')
+                root=inspect_base(str(payload.get('shared_root','')).strip())['path']
+                p=join_farm(root)
+                activate_farm(root)
+                CONFIG['onboarded']=True
+                atomic_json(CFG,CONFIG)
+                return respond(self,200,{'ok':True,'profile':p})
+            if path=='/api/farm/leave':
+                if WORKER.running() or WORKER.active_job:raise ValueError('Worker und aktiven Job zuerst sicher beenden. Keine Jobs werden gelöscht.')
+                old=CONFIG.get('shared_root','')
+                keep_farm_preferences()
+                leave_farm(old,CONFIG['station_id'])
+                CONFIG['shared_root']=''
+                for k in FARM_LOCAL_KEYS:CONFIG[k]='' if k!='archive_type' else 'local'
+                if payload.get('forget') is True:
+                    CONFIG['known_farms']=[f for f in CONFIG.get('known_farms',[]) if f!=old]
+                atomic_json(CFG,CONFIG)
+                return respond(self,200,{'ok':True,'note':'Farm getrennt – keine NAS-Daten gelöscht'})
+            if path=='/api/farm/chat':
+                if not CONFIG.get('shared_root'):raise ValueError('Zuerst einer Farm beitreten')
+                doc=send_message(CONFIG['shared_root'],CONFIG['station_id'],CONFIG['station_name'],payload.get('message',''))
+                return respond(self,200,{'ok':True,'message':doc})
+            if path=='/api/farm/inspect':
+                return respond(self,200,{'folder':inspect_base(str(payload.get('shared_root','')).strip())})
+            if path=='/api/pick-folder':
+                purpose=str(payload.get('purpose',''))
+                if purpose not in ('farm','archive','comfy','models','model_target'):raise ValueError('Unbekannter Ordnerzweck')
+                initial={'farm':CONFIG.get('shared_root',''),'archive':CONFIG.get('archive_root',''),'comfy':CONFIG.get('comfy_path',''),'models':CONFIG.get('shared_models_root',''),'model_target':CONFIG.get('model_download_root','')}[purpose]
+                return respond(self,200,pick_folder(initial))
+            if path=='/api/settings':
+                role=payload.get('role',CONFIG['role'])
+                if role not in ('sender','worker','solo'):raise ValueError('Ungültige Rolle')
+                shared=str(payload.get('shared_root',CONFIG['shared_root'])).strip()
+                if not shared and role in ('sender','worker'):
+                    raise ValueError('Gemeinsamen Farm-Ordner auswählen – Sender und Renderstation müssen denselben Ordner nutzen.')
+                if not shared and role=='solo':
+                    local=Path.home()/'RenderFarmStudioUnified'/'LocalFarmAlpha08'
+                    local.mkdir(parents=True,exist_ok=True)
+                    shared=str(local)
+                # Validate and locate EXISTING farm before touching any data. A user
+                # choosing the parent of an existing farm must not get a new queue.
+                found=inspect_base(shared) if shared else None
+                resolved=found['path'] if found else ''
+                if WORKER.running() and (resolved!=CONFIG.get('shared_root') or role!=CONFIG.get('role')):
+                    raise ValueError('Worker zuerst pausieren, bevor Rolle oder Farm-Speicher geändert wird')
+                if WORKER.active_job and (resolved!=CONFIG.get('shared_root') or role!=CONFIG.get('role')):
+                    raise ValueError('Farmwechsel nicht erlaubt, solange ein GPU-Job aktiv ist')
+                station=str(payload.get('station_name',CONFIG['station_name'])).strip()[:40]
+                if not station:raise ValueError('Stationsname erforderlich')
+                if 'archive_root' in payload:
+                    archive_root=str(payload.get('archive_root','')).strip()
+                    archive_type=str(payload.get('archive_type','local'))
+                    if archive_type not in ARCHIVE_TYPES:raise ValueError('Archivtyp unbekannt')
+                    if archive_root:archive_target(archive_root,archive_type)
+                if resolved:
+                    prepared=prepare_base(resolved)
+                    if found['status']=='new':
+                        # A new Farm gets one shared persistent ID, independent of
+                        # whether members mount its NAS folder as X: or /mnt/nas.
+                        if safe_farm_profile(resolved) is None or safe_farm_profile(resolved).get('legacy'):
+                            create_farm(resolved,CONFIG['station_id'],'Meine RenderFarm')
+                    if resolved!=CONFIG.get('shared_root'):
+                        activate_farm(resolved)
+                    elif not CONFIG.get('archive_root'):
+                        CONFIG['archive_root']=prepared['archive']
+                        CONFIG['archive_type']='nas' if str(resolved).startswith('\\') else 'local'
+                    if 'archive_root' in payload:
+                        CONFIG.update(archive_root=archive_root or prepared['archive'],archive_type=archive_type if archive_root else ('nas' if str(resolved).startswith('\\') else 'local'))
+                with C_LOCK:
+                    CONFIG.update({'role':role,'shared_root':resolved,'station_name':station,'onboarded':True})
+                    keep_farm_preferences()
+                    atomic_json(CFG,CONFIG)
+                return respond(self,200,{'ok':True,'config':CONFIG,
+                    'folder':prepared if resolved else None,
+                    'note':('Farm wiedererkannt und verbunden. Bestehende Daten wurden nicht verändert.' if found and found['status']=='existing' else 'Farm-Struktur eingerichtet. Keine vorhandenen Daten gelöscht.')})
+            if path=='/api/storage-test':
+                return respond(self,200,{'result':test_farm(CONFIG.get('shared_root',''))})
+            if path=='/api/archive-export':
+                return respond(self,200,{'result':export_video(CONFIG['shared_root'],str(payload.get('job_id','')),CONFIG.get('archive_root',''),CONFIG.get('archive_type','local'))})
+            if path=='/api/comfy':
+                action=payload.get('action')
+                if action=='configure':
+                    hint=str(payload.get('path','')).strip()
+                    reject_transfer_path(hint)
+                    if hint and not discover(hint):raise ValueError('Der angegebene Ordner enthält keine vollständige ComfyUI-Installation mit main.py und models')
+                    flag=payload.get('autostart',False)
+                    if not isinstance(flag,bool):raise ValueError('Auto-Start muss true/false sein')
+                    CONFIG.update(comfy_path=hint,comfy_autostart=False)
+                    atomic_json(CFG,CONFIG)
+                    return respond(self,200,{'ok':True,'comfy':COMFY_MANAGER.status(hint)})
+                if action=='start':
+                    if CONFIG.get('role') not in ('worker','solo'):raise ValueError('ComfyUI nur auf Renderstation/Solo bewusst starten')
+                    return respond(self,200,{'comfy':COMFY_MANAGER.start(CONFIG.get('comfy_path',''),CONFIG.get('shared_models_root',''))})
+                if action=='shared_models':
+                    folder=str(payload.get('path','')).strip()
+                    if folder and not shared_models_dir(folder):raise ValueError('Modellordner nicht erreichbar – NAS zuvor im System verbinden')
+                    if WORKER.running():raise ValueError('Worker vor Änderung des Modellpfads pausieren')
+                    CONFIG['shared_models_root']=folder;keep_farm_preferences();atomic_json(CFG,CONFIG)
+                    return respond(self,200,{'ok':True,'shared_models_root':folder,'note':'Der Modellordner wird beim nächsten von RenderFarm gestarteten ComfyUI-Lauf eingebunden. Bereits laufendes ComfyUI ggf. neu starten.'})
+                raise ValueError('ComfyUI-Aktion unbekannt')
+            if path=='/api/sequence/create':
+                if CONFIG.get('role') not in ('sender','solo'):raise ValueError('Bildserien nur in Sender- oder Solo-Rolle')
+                if not CONFIG.get('shared_root'):raise ValueError('Farm-Speicher fehlt')
+                project=import_frame_sequence(CONFIG['shared_root'],payload.get('frames'),payload.get('title','Bildsequenz'))
+                return respond(self,200,{'ok':True,'project':project})
+            if path=='/api/project/delete':
+                if CONFIG.get('role') not in ('sender','solo'):raise ValueError('Nur Sender oder Solo koennen Projektarchive entfernen')
+                return respond(self,200,delete_project(CONFIG.get('shared_root',''),str(payload.get('id',''))))
+            if path=='/api/model-target':
+                if CONFIG.get('role') not in ('worker','solo'):raise ValueError('Modellziel nur auf Renderstation konfigurieren')
+                if DOWNLOAD_MANAGER.thread is not None and DOWNLOAD_MANAGER.thread.is_alive():raise ValueError('Laufenden Modelldownload erst beenden')
+                if WORKER.running():raise ValueError('Renderstation vor Modellordner-Wechsel pausieren')
+                dest=str(payload.get('path','')).strip()
+                reject_transfer_path(dest)
+                if dest:
+                    folder=Path(dest).expanduser()
+                    if not folder.is_dir() or not os.access(folder,os.W_OK):raise ValueError('Modell-Ziel muss ein existierender beschreibbarer Ordner sein')
+                    # A custom target is also an extra model root; no files are moved.
+                    comfy=discover(CONFIG.get('comfy_path',''))
+                    if not comfy or folder.resolve()!=(comfy/'models').resolve():
+                        CONFIG['shared_models_root']=dest
+                CONFIG['model_download_root']=dest
+                keep_farm_preferences()
+                atomic_json(CFG,CONFIG)
+                return respond(self,200,{'ok':True,'model_download_root':dest,'note':'Zielordner gespeichert. ComfyUI muss fuer externe Modellpfade von der RenderFarm neu gestartet werden; ein fremder laufender ComfyUI-Prozess wird nicht beendet.'})
+            if path=='/api/model-download':
+                if CONFIG['role'] not in ('worker','solo'):raise ValueError('Modelle nur auf lokaler Renderstation installieren')
+                action=payload.get('action','start')
+                if action=='cancel':return respond(self,200,{'download':DOWNLOAD_MANAGER.stop()})
+                if action!='start':raise ValueError('Unbekannte Download-Aktion')
+                d=DOWNLOAD_MANAGER.start(str(payload.get('model_id','')),discover(CONFIG.get('comfy_path','')),payload.get('license_ack') is True, CONFIG.get('model_download_root','') or None)
+                return respond(self,200,{'download':d})
+            if path=='/api/worker':
+                if CONFIG['role'] not in ('solo','worker'):raise ValueError('Worker nur in Rolle Renderstation/Solo')
+                action=payload.get('action')
+                if action=='start':
+                    if not CONFIG['shared_root']:raise ValueError('Farm-Speicher zuerst verbinden')
+                    WORKER.start()
+                elif action=='stop':WORKER.close()
+                else:raise ValueError('Aktion unbekannt')
+                return respond(self,200,{'worker_running':WORKER.running(),'pause_pending':WORKER.running() and WORKER.stop.is_set(),'note':('Pausieren vorgemerkt: aktueller GPU-Auftrag wird geschuetzt beendet' if WORKER.running() and WORKER.stop.is_set() else ('Station aktiv' if WORKER.running() else 'Station pausiert'))})
+            if path=='/api/job':
+                if CONFIG['role'] not in ('sender','solo','worker'):raise ValueError('Zuerst Rolle einrichten')
+                if not CONFIG['shared_root']:raise ValueError('Farm-Speicher fehlt')
+                kind=payload.get('kind','connectivity')
+                # Stage reference uploaded separately. Rename stage dir to job id after submit.
+                asset_id=payload.get('asset_id')
+                if kind=='comfy_video' and (not asset_id or not re.fullmatch('[a-f0-9]{32}',asset_id)):
+                    raise ValueError('Referenzbild für Videorender erforderlich')
+                job=create_job(CONFIG['shared_root'],payload.get('title',''),payload.get('prompt',''),payload.get('worker','auto'),kind, payload.get('filename') if kind=='comfy_video' else None,asset_id, payload.get('profile','wan22_5b'), int(payload.get('duration_s',5)),aspect_ratio=str(payload.get('aspect_ratio','16:9')),render_quality=str(payload.get('render_quality','balanced')))
+                return respond(self,200,{'job':job})
+            if path=='/api/job/remove':
+                if not CONFIG.get('shared_root'):raise ValueError('Farm-Speicher fehlt')
+                result=remove_finished_job(CONFIG['shared_root'],str(payload.get('id','')),WORKER.active_job)
+                return respond(self,200,result)
+            if path=='/api/cancel':
+                cancel(CONFIG['shared_root'],payload.get('id'))
+                return respond(self,200,{'ok':True,'note':'Wenn bereits GPU-Rendering läuft: Storno notiert, ComfyUI wird nicht global unterbrochen'})
+            return respond(self,404,{'error':'Unbekannte Aktion'})
+        except (ValueError,OSError,FileNotFoundError,TypeError) as e:return respond(self,400,{'error':str(e)[:450]})
+
+def main():
+    parser=argparse.ArgumentParser();parser.add_argument('--no-browser',action='store_true');parser.add_argument('--port',type=int,default=8765);args=parser.parse_args()
+    # Binds only to 127.0.0.1 – remote UI must use explicitly configured VPN/proxy (not supported yet).
+    port=args.port
+    server=None
+    # No silent fallback to another port: old tabs must never appear as if updated.
+    try:
+        server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    except OSError as exc:
+        raise RuntimeError(f'Port {port} ist belegt. Bitte alte RenderFarm beenden, bevor das Update gestartet wird.') from exc
+    SERVER_REF['server']=server
+    SERVICE_INFO.update(register(APP,port))
+    url=f'http://127.0.0.1:{port}/'
+    print('RenderFarm Studio Unified 0.9.3 NAS & Sender:',url,flush=True)
+    threading.Thread(target=presence_loop,daemon=True).start()
+    if not args.no_browser:threading.Timer(0.7,lambda:open_renderfarm(url)).start()
+    try:server.serve_forever(poll_interval=.5)
+    except KeyboardInterrupt:pass
+    finally:
+        SHUTTING_DOWN.set()
+        WORKER.close()
+        server.server_close()
+        unregister(SERVICE_INFO.get('instance'))
+if __name__=='__main__':main()

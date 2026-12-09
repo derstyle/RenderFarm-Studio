@@ -1,0 +1,4 @@
+# Optional: only needed for REAL Google Desktop OAuth / OpenID Connect login.
+# No Google credentials are bundled. Provider setup: see LOGIN_SETUP.md.
+google-auth>=2.40,<3
+requests>=2.32,<3

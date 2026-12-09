@@ -1,0 +1,153 @@
+name: "RenderFarm Studio | Windows + Linux + Source Preview"
+
+# Wie Postverra: nach dem Build erscheinen Source, Windows und Linux
+# als herunterladbare GitHub-Actions-Artifacts.
+#
+# Die vollstaendige Hauptanwendung muss vorher ins Repository;
+# nur die drei getesteten Build-Artefakte duerfen angeboten werden.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "packaging/**"
+      - "app/**"
+      - "studio/**"
+      - "renderfarm/**"
+      - "ui/**"
+      - "src/**"
+      - "installer/**"
+      - "tests/**"
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "app/**"
+      - "studio/**"
+      - "renderfarm/**"
+      - "ui/**"
+      - "src/**"
+      - "installer/**"
+      - "tests/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-source:
+    name: "Original Studio-Quelle pruefen"
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.manifest.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: "Version aus dem Vollversion-Manifest lesen"
+        id: manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f packaging/studio-release.json || {
+            echo "::error::Vollstaendige Studio-Hauptquelle/Release-Manifest fehlt. Kein Installer und kein Fake-Source-Artefakt."
+            exit 1
+          }
+          VERSION="$(python -c 'import json; print(json.load(open("packaging/studio-release.json", encoding="utf-8"))["version"])')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: "Vollversion, vorhandene UI und Upgrade-Abnahme pruefen"
+        run: python tools/release/guard.py source "studio-v${{ steps.manifest.outputs.version }}"
+
+  source:
+    name: "Studio Quellcode ZIP"
+    needs: verify-source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Vollstaendigen Source aus demselben Commit archivieren"
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          git archive --format=zip --output="dist/RenderFarm-Studio-Source-${{ needs.verify-source.outputs.version }}.zip" HEAD
+          (
+            cd dist
+            sha256sum *.zip > SHA256SUMS-Source.txt
+          )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RenderFarm-Source-${{ needs.verify-source.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    name: "Windows Hauptinstaller + Starttest"
+    needs: verify-source
+    runs-on: windows-latest
+    env:
+      STUDIO_VERSION: ${{ needs.verify-source.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: "Windows-Vollinstaller bauen"
+        shell: pwsh
+        run: ./packaging/windows/build.ps1
+      - name: "Windows-App und Upgrade im Smoke-Test pruefen"
+        shell: pwsh
+        run: ./packaging/windows/smoke.ps1
+      - name: "Echten Installer pruefen und Pruefsumme erzeugen"
+        shell: pwsh
+        run: |
+          python tools/release/guard.py asset windows dist/RenderFarm-Studio-Setup.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $versioned = "RenderFarm-Studio-Windows-$env:STUDIO_VERSION.exe"
+          Copy-Item dist/RenderFarm-Studio-Setup.exe "dist/$versioned"
+          Get-FileHash "dist/$versioned" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLowerInvariant())  $versioned" } |
+            Set-Content dist/SHA256SUMS-Windows.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RenderFarm-Windows-${{ needs.verify-source.outputs.version }}
+          path: |
+            dist/RenderFarm-Studio-Windows-*.exe
+            dist/SHA256SUMS-Windows.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  linux:
+    name: "Linux Hauptinstaller + Starttest"
+    needs: verify-source
+    runs-on: ubuntu-latest
+    env:
+      STUDIO_VERSION: ${{ needs.verify-source.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: "Linux-Vollinstaller bauen"
+        run: bash packaging/linux/build.sh
+      - name: "Linux-App und Upgrade im Smoke-Test pruefen"
+        run: bash packaging/linux/smoke.sh
+      - name: "Echtes DEB pruefen und Pruefsumme erzeugen"
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/release/guard.py asset linux dist/renderfarm-studio_amd64.deb
+          dpkg-deb --field dist/renderfarm-studio_amd64.deb Package Version Architecture
+          cp dist/renderfarm-studio_amd64.deb "dist/RenderFarm-Studio-Linux-${STUDIO_VERSION}-amd64.deb"
+          (
+            cd dist
+            sha256sum RenderFarm-Studio-Linux-*.deb > SHA256SUMS-Linux.txt
+          )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RenderFarm-Linux-${{ needs.verify-source.outputs.version }}
+          path: |
+            dist/RenderFarm-Studio-Linux-*.deb
+            dist/SHA256SUMS-Linux.txt
+          if-no-files-found: error
+          retention-days: 30

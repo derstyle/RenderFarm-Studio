@@ -161,8 +161,8 @@ class Worker:
                 station=cfg['station_id']
                 atomic_json(root/'stations'/(station+'.json'),{
                     'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.8-unified','last_seen':utc(),
-                    'online':True,'busy':self.active_job,'profiles':['wan21_gguf','wan22_5b']})
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.9-unified','last_seen':utc(),
+                    'online':True,'busy':self.active_job,'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
             except (OSError,ValueError,TypeError) as exc:self.last_error=str(exc)
             time.sleep(12)
     def loop(self):
@@ -171,8 +171,8 @@ class Worker:
             try:
                 root=ensure(shared)
                 atomic_json(root/'stations'/(station+'.json'),{'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.8-unified','last_seen':utc(),'online':True,'busy':self.active_job,
-                    'profiles':['wan21_gguf','wan22_5b']})
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.9-unified','last_seen':utc(),'online':True,'busy':self.active_job,
+                    'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
                 for job in list_jobs(shared):
                     if self.stop.is_set():break
                     if job.get('station') not in ('auto',station):continue

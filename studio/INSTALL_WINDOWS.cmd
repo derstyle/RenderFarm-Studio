@@ -16,13 +16,15 @@ title RenderFarm Studio - Sicheres Update
 set "PY_CMD=py -3"
 where py >nul 2>nul
 if errorlevel 1 set "PY_CMD=python"
-%PY_CMD% --version >nul 2>nul
+%PY_CMD% -c "import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)" >nul 2>nul
 if errorlevel 1 (
- echo Python 3.10+ fehlt. Bitte zuerst Python installieren.
+ echo Python 3.10+ fehlt oder ist zu alt. Bitte zuerst die offizielle Windows-Version installieren.
+ echo https://www.python.org/downloads/windows/
+ echo Danach diesen Installer erneut starten.
  pause
  exit /b 1
 )
-echo RenderFarm Studio 0.9.8 - Geordnetes Update, ein Installationsordner
+echo RenderFarm Studio 0.9.9 - Geordnetes Update, ein Installationsordner
 echo Keine allgemeine PowerShell-Prozesssuche und kein taskkill.
 %PY_CMD% service_manager.py update
 if errorlevel 1 (
@@ -33,8 +35,7 @@ if errorlevel 1 (
 set "DESKTOP=keep"
 for /f "delims=" %%A in ('%PY_CMD% install.py --mode') do set "MODE=%%A"
 if "%MODE%"=="FIRST" (
- choice /C JN /N /M "Bei der ERSTINSTALLATION Desktop-Verknuepfung erstellen? [J/N] "
- if errorlevel 2 (set "DESKTOP=no") else (set "DESKTOP=yes")
+ set "DESKTOP=yes"
 )
 %PY_CMD% install.py --desktop %DESKTOP%
 if errorlevel 1 (
@@ -49,5 +50,5 @@ if not exist "%RF_SHORTCUT%" (
  exit /b 1
 )
 echo Bitte RenderFarm Studio bewusst ueber das Startmenue starten.
-echo Update installiert. Neue Version: 0.9.8. Studio kann in der App mit Beenden beendet werden.
+echo Update installiert. Neue Version: 0.9.9. Studio kann in der App mit Beenden beendet werden.
 endlocal

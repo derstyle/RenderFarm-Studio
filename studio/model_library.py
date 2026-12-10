@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib, json, os, re, shutil, threading, uuid
 from farm_core import atomic_json, load_json, reject_transfer_path, safe_id, utc
+from model_requirements import normalize
 
 KINDS={'checkpoints','diffusion_models','loras','vae','text_encoders','other'}
 CATEGORIES={'image','video','voice','assistant','other'}
@@ -77,10 +78,11 @@ class ModelLibrary:
                         path=live if status!='trash' else trash
                     else:
                         path=Path(d['source_path']);status='available' if path.is_file() else 'missing'
-                    rows.append({**d,'status':status,'path':str(path)})
+                    rows.append({**d,'requirements':normalize(d.get('requirements')),'status':status,'path':str(path)})
                 except (ValueError,OSError,KeyError,TypeError):continue
         return {'models':rows,'root':str(self.root/'models')}
-    def add(self,source,title,category,kind,base_model,license_name,source_url,description,managed,ack):
+    def add(self,source,title,category,kind,base_model,license_name,source_url,description,managed,ack,requirements=None):
+        technical=normalize(requirements)
         if ack is not True:raise ValueError('Herkunft und Nutzungsrechte zuerst bestätigen')
         if category not in CATEGORIES or kind not in KINDS:raise ValueError('Unbekannte Modellkategorie')
         if not _label(license_name):raise ValueError('Lizenz oder Nutzungsrecht angeben')
@@ -98,7 +100,7 @@ class ModelLibrary:
                 d={'id':mid,'title':name,'category':category,'kind':kind,'base_model':_label(base_model),
                    'license':_label(license_name),'source_url':_label(source_url,500),'description':_label(description,500),
                    'source_path':str(path),'managed':bool(managed),'managed_name':mid+'-'+slug+'.safetensors',
-                   'bytes':size,'tensors':count,'created':utc()}
+                   'bytes':size,'tensors':count,'created':utc(),'requirements':technical}
                 if not managed:
                     atomic_json(self._record_path(mid),d)
                     return d

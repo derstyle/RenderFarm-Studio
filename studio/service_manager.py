@@ -14,8 +14,8 @@ def update_handoff():
             print('Aeltere/andere Instanz ohne sichere Dienststeuerung. Einmalig in der App/Task-Manager beenden.')
             print('Keine fremden Python-Prozesse werden beendet.')
             return 2
-    value=input('RenderFarm vor Update geordnet beenden? Tippe JA: ').strip().upper()
-    if value!='JA':print('Kein Prozess gestoppt.');return 3
+    # Launching the update installer already authorizes graceful local shutdown.
+    print('RenderFarm wird fuer das Update automatisch geordnet beendet ...')
     ok,note=stop_owned_service();print(note)
     return 0 if ok else 3
 

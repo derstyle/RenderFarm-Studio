@@ -3,7 +3,7 @@ from pathlib import Path
 import sys, shutil, os, platform, argparse, subprocess, hashlib, json, tempfile, urllib.request, urllib.error, time
 
 SRC=Path(__file__).resolve().parent
-VERSION='0.9.5-unified'
+VERSION='0.9.6-unified'
 ROOT=Path.home()/'RenderFarmStudioUnified'
 STABLE=ROOT/'app'
 FILES=['install.py','project_import.py','update_hub.py','service_lifecycle.py','service_manager.py','app.py','identity.py','desktop_dialog.py','desktop_browser.py','windows_explorer_picker.py','hardware.py','farm_core.py','farm_setup.py','farm_social.py',

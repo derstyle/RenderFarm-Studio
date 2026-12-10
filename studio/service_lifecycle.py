@@ -2,7 +2,7 @@
 from pathlib import Path
 import json, os, secrets, tempfile, time, urllib.request, urllib.error, socket
 
-VERSION = "0.9.3-unified"
+VERSION = "0.9.6-unified"
 RUNTIME = Path.home() / "RenderFarmStudioUnified" / "runtime"
 RECORD = RUNTIME / "service.json"
 

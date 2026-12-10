@@ -1,10 +1,10 @@
-"""RenderFarm Studio Unified 0.9.3: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.4: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
 import argparse,json,uuid,threading,os,sys,platform,time,re,html,tempfile
 from desktop_browser import open_renderfarm
-from farm_core import load_json,atomic_json,list_jobs,list_nodes,create_job,cancel,remove_finished_job,retry_pending_cleanup,ensure,is_transfer_path,reject_transfer_path
+from farm_core import load_json,atomic_json,list_jobs,list_nodes,create_job,cancel,remove_finished_job,retry_pending_cleanup,ensure,is_transfer_path,reject_transfer_path,valid_result_name
 from hardware import detect,recommendations
 from worker import Worker,preflight
 from comfy_service import ComfyManager,discover,shared_models_dir,diagnostic,suggested_shared_model_dirs
@@ -251,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.3-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.4-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             return respond(self,200,{'signed_in':bool(user),'user':user,'options':{
@@ -287,6 +287,12 @@ class Handler(BaseHTTPRequestHandler):
             with source.open('rb') as f:
                 while part:=f.read(1024**2):self.wfile.write(part)
             return
+        if path=='/api/farm/chat/history':
+            root=CONFIG.get('shared_root','')
+            before=parse_qs(urlparse(self.path).query).get('before',[None])[0]
+            try:messages=list_messages(root,limit=80,before=before)
+            except ValueError as ex:return respond(self,400,{'error':str(ex)})
+            return respond(self,200,{'chat':messages,'shared_root':root})
         if path=='/api/activity':
             root=CONFIG.get('shared_root','')
             return respond(self,200,{'jobs':list_jobs(root,limit=500),'nodes':list_nodes(root),
@@ -298,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
                 'chat':list_messages(root,limit=40),'server_time':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()})
         if path=='/api/state':
             root=CONFIG['shared_root']
-            h=cached_hardware();data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':list_members(root),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.3-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path','')),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h=cached_hardware();data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':list_members(root),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.4-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path','')),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -306,15 +312,15 @@ class Handler(BaseHTTPRequestHandler):
             if not re.fullmatch(r'[a-f0-9]{32}',jid):return respond(self,400,{'error':'Job-ID ungültig'})
             root=CONFIG['shared_root']
             job=next((x for x in list_jobs(root) if x['id']==jid),None)
-            if not job or job.get('kind')!='comfy_video' or job.get('status',{}).get('state')!='DONE':
+            if not job or job.get('kind') not in ('comfy_video','connectivity') or job.get('status',{}).get('state')!='DONE':
                 return respond(self,404,{'error':'Kein bestätigtes Video'})
             name=job['status'].get('output','')
-            if not isinstance(name,str) or not re.fullmatch(r'RF_[a-f0-9]{8}_(?:wan22_5b|wan21_gguf)\.(?:mp4|webm|mov|gif)',name):
+            if not valid_result_name(jid,name,video_only=job.get('kind')=='comfy_video'):
                 return respond(self,404,{'error':'Ausgabedatei fehlt'})
             from farm_core import root_path
             video=root_path(root)/'outputs'/name
-            if not video.is_file():return respond(self,404,{'error':'Video nicht vorhanden'})
-            mime={'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.gif':'image/gif'}[video.suffix]
+            if not video.is_file() or video.is_symlink():return respond(self,404,{'error':'Ergebnisdatei nicht vorhanden'})
+            mime={'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.gif':'image/gif','.txt':'text/plain; charset=utf-8'}[video.suffix]
             self.send_response(200)
             self.send_header('Content-Type',mime)
             self.send_header('X-Content-Type-Options','nosniff')
@@ -475,7 +481,8 @@ class Handler(BaseHTTPRequestHandler):
                 doc=send_message(CONFIG['shared_root'],CONFIG['station_id'],CONFIG['station_name'],payload.get('message',''))
                 return respond(self,200,{'ok':True,'message':doc})
             if path=='/api/farm/inspect':
-                return respond(self,200,{'folder':inspect_base(str(payload.get('shared_root','')).strip())})
+                found=inspect_base(str(payload.get('shared_root','')).strip())
+                return respond(self,200,{'folder':found,'profile':safe_farm_profile(found['path']) if found['status']=='existing' else None})
             if path=='/api/pick-folder':
                 purpose=str(payload.get('purpose',''))
                 if purpose not in ('farm','archive','comfy','models','model_target'):raise ValueError('Unbekannter Ordnerzweck')
@@ -512,7 +519,9 @@ class Handler(BaseHTTPRequestHandler):
                         # A new Farm gets one shared persistent ID, independent of
                         # whether members mount its NAS folder as X: or /mnt/nas.
                         if safe_farm_profile(resolved) is None or safe_farm_profile(resolved).get('legacy'):
-                            create_farm(resolved,CONFIG['station_id'],'Meine RenderFarm')
+                            create_farm(resolved,CONFIG['station_id'],str(payload.get('farm_name','')).strip() or 'Meine RenderFarm')
+                    elif str(payload.get('farm_name','')).strip() and (safe_farm_profile(resolved) or {}).get('legacy'):
+                        save_farm_profile(resolved,CONFIG['station_id'],str(payload['farm_name']))
                     if resolved!=CONFIG.get('shared_root'):
                         activate_farm(resolved)
                     elif not CONFIG.get('archive_root'):
@@ -626,7 +635,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.3 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.4 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     if not args.no_browser:threading.Timer(0.7,lambda:open_renderfarm(url)).start()
     try:server.serve_forever(poll_interval=.5)

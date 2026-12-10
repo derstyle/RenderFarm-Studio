@@ -61,7 +61,7 @@ def test_farm(shared):
     finally:test.unlink(missing_ok=True)
 
 def export_video(shared,job_id,archive_root,archive_type='local'):
-    from farm_core import safe_id
+    from farm_core import safe_id,valid_result_name
     if not safe_id(job_id): raise ValueError('Job-ID ungültig')
     root=root_path(shared)
     status=load_job_state(root/'queue'/job_id) or {}
@@ -71,7 +71,7 @@ def export_video(shared,job_id,archive_root,archive_type='local'):
     name=status.get('output','')
     from pathlib import PurePath
     import re
-    if not isinstance(name,str) or not re.fullmatch(r'RF_[a-f0-9]{8}_(?:wan22_5b|wan21_gguf)\.(?:mp4|webm|mov|gif)',name):
+    if not valid_result_name(job_id,name,video_only=True):
         raise ValueError('Ungültiger Videodateiname')
     src=root/'outputs'/name
     if not src.is_file() or not src.stat().st_size:raise ValueError('Ergebnisdatei fehlt')

@@ -9,7 +9,6 @@ from farm_core import NAMESPACE, PROTOCOL_VERSION, STATION_RE, root_path, ensure
 FARM_LABEL_MAX=70
 CHAT_LIMIT=700
 CHAT_KEEP=200
-CHAT_DAYS=7
 PRESENCE_TTL=30
 
 
@@ -117,7 +116,7 @@ def write_presence(shared,station,name,role,worker_running=False,busy=None,comfy
     d={'station':station,'name':_safe_label(name,40),'role':role,'worker_running':bool(worker_running),
        'busy':busy if isinstance(busy,str) and re.fullmatch('[a-f0-9]{32}',busy) else None,
        'comfy_ready':bool(comfy_ready),'ready_note':str(readiness_note or '')[:240],
-       'app_version':'0.9.3-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
+       'app_version':'0.9.4-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
     atomic_json(root/'members'/(station+'.json'),d)
     return d
 
@@ -155,23 +154,27 @@ def _chat_folder(shared):
     return folder
 
 
-def list_messages(shared,limit=80):
+def list_messages(shared,limit=80,before=None):
+    """Read bounded pages; history is never removed by the application."""
     if not shared:return []
     try:folder=_chat_folder(shared)
     except (ValueError,OSError):return []
-    cutoff=dt.datetime.now(dt.timezone.utc)-dt.timedelta(days=CHAT_DAYS)
-    files=sorted(folder.glob('*.json'),key=lambda p:p.name)[-max(1,min(CHAT_KEEP,limit*3)):]
+    if before is not None and not re.fullmatch(r'\d{13}-[a-f0-9]{32}\.json',str(before)):
+        raise ValueError('Ungültiger Chat-Verlaufscursor')
+    count=max(1,min(CHAT_KEEP,int(limit)))
     items=[]
-    for f in files:
+    for f in sorted(folder.glob('*.json'),key=lambda p:p.name,reverse=True):
+        if before is not None and f.name>=before:continue
         if not re.fullmatch(r'\d{13}-[a-f0-9]{32}\.json',f.name):continue
         d=load_json(f)
         if not isinstance(d,dict) or not isinstance(d.get('message'),str):continue
-        try:created=dt.datetime.fromisoformat(d['created'])
+        try:
+            created=dt.datetime.fromisoformat(d['created'])
+            if created.tzinfo is None:continue
         except (ValueError,KeyError,TypeError):continue
-        if created<cutoff or created>dt.datetime.now(dt.timezone.utc)+dt.timedelta(minutes=5):continue
-        items.append({k:d.get(k) for k in ('id','station','sender','message','created')})
-    return items[-max(1,min(CHAT_KEEP,limit)):]
-
+        items.append({**{k:d.get(k) for k in ('id','station','sender','message','created')},'cursor':f.name})
+        if len(items)>=count:break
+    return list(reversed(items))
 
 def send_message(shared,station,name,message):
     if not STATION_RE.fullmatch(str(station)):raise ValueError('Ungültige Station')
@@ -192,17 +195,5 @@ def send_message(shared,station,name,message):
     mid=uuid.uuid4().hex
     doc={'id':mid,'station':station,'sender':_safe_label(name,40),'message':message,'created':utc()}
     atomic_json(folder/(str(int(now*1000)).zfill(13)+'-'+mid+'.json'),doc)
-    # Bounded retention: delete ONLY own chat-message files (not jobs or assets).
-    # Messages older than 7 days must not silently accumulate when chat is used.
-    all_files=sorted(folder.glob('*.json'))
-    cutoff=dt.datetime.now(dt.timezone.utc)-dt.timedelta(days=CHAT_DAYS)
-    valid=[]
-    for p in all_files:
-        if not re.fullmatch(r'\d{13}-[a-f0-9]{32}\.json',p.name):continue
-        data=load_json(p,{})
-        try:created=dt.datetime.fromisoformat(data['created'])
-        except (TypeError,KeyError,ValueError):continue
-        if created<cutoff:p.unlink(missing_ok=True)
-        else:valid.append(p)
-    for p in valid[:-CHAT_KEEP]:p.unlink(missing_ok=True)
+    # Shared messages are persistent until explicitly managed outside the app.
     return doc

@@ -1,6 +1,6 @@
 """Isolated, cooperative file queue. No commands from jobs are executed."""
 from pathlib import Path
-import datetime as dt, json, os, re, uuid, shutil, time
+import datetime as dt, json, os, re, uuid, shutil, time, unicodedata
 NAMESPACE='.renderfarm-unified-alpha-08'
 PROTOCOL_VERSION=1
 ID_RE=re.compile(r'^[a-f0-9]{32}$')
@@ -144,6 +144,25 @@ def _cleanup_notice(root,jid,detail,state=None):
     with notice.open('x',encoding='utf-8') as f:
         json.dump({'id':jid,'requested':utc(),'detail':str(detail)[:260],'status':state or {}},f,ensure_ascii=False)
 
+def result_filename(job,suffix):
+    jid=job.get('id','')
+    if not safe_id(jid):raise ValueError('Ungültige Job-ID')
+    title=str(job.get('title') or 'Auftrag')
+    for a,b in (('ä','ae'),('ö','oe'),('ü','ue'),('Ä','Ae'),('Ö','Oe'),('Ü','Ue'),('ß','ss')):
+        title=title.replace(a,b)
+    slug=re.sub(r'[^A-Za-z0-9]+','-',unicodedata.normalize('NFKD',title).encode('ascii','ignore').decode()).strip('-')[:60].strip('-') or 'Auftrag'
+    kind='NAS-Test' if suffix=='.txt' else job.get('profile','wan22_5b')
+    name=f'RF_{slug}__{jid}__{kind}{suffix}'
+    if not valid_result_name(jid,name,video_only=suffix!='.txt'):raise ValueError('Ungültiger Ausgabename')
+    return name
+
+def valid_result_name(jid,name,video_only=False):
+    if not safe_id(jid) or not isinstance(name,str):return False
+    legacy_video=r'RF_'+jid[:8]+r'_(?:wan22_5b|wan21_gguf)\.(?:mp4|webm|mov|gif)'
+    video=r'RF_[A-Za-z0-9-]{1,60}__'+jid+r'__(?:wan22_5b|wan21_gguf)\.(?:mp4|webm|mov|gif)'
+    test=r'RF_[A-Za-z0-9-]{1,60}__'+jid+r'__NAS-Test\.txt'
+    return bool(re.fullmatch(legacy_video+'|'+video,name) or (not video_only and (name==jid[:8]+'_connectivity.txt' or re.fullmatch(test,name))))
+
 def create_job(shared,title,prompt,station='auto',kind='connectivity',filename=None,asset_id=None,profile='wan22_5b',duration=5,project_id=None,shot_id=None,aspect_ratio='16:9',render_quality='balanced'):
     root=ensure(shared)
     if kind not in ('connectivity','comfy_video'):raise ValueError('Jobtyp unbekannt')
@@ -264,7 +283,7 @@ def remove_finished_job(shared, jid, worker_active=None):
     asset=root/'assets'/jid
     names=[jid[:8]+'_connectivity.txt']
     output=state.get('output')
-    if isinstance(output,str) and re.fullmatch(r'RF_'+jid[:8]+r'_[a-zA-Z0-9_]+\.(?:mp4|webm|mov|gif)',output):names.append(output)
+    if valid_result_name(jid,output) and output not in names:names.append(output)
     try:
         if asset.is_dir() and not asset.is_symlink() and asset.resolve().is_relative_to((root/'assets').resolve()):
             _try_remove(asset,folder=True)

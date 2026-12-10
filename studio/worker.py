@@ -3,7 +3,7 @@ from pathlib import Path
 from urllib.request import Request,urlopen
 from urllib.parse import urlencode
 import urllib.error, json, time, uuid, random, threading, platform, os
-from farm_core import utc,load_json,load_job_state,atomic_json,list_jobs,claim,ensure,root_path,PROTOCOL_VERSION
+from farm_core import utc,load_json,load_job_state,atomic_json,list_jobs,claim,ensure,root_path,PROTOCOL_VERSION,result_filename
 
 COMFY='http://127.0.0.1:8188'
 WORKFLOWS={
@@ -123,7 +123,7 @@ def render(shared,job,progress,cancel_requested,stopping):
             if not matches:raise RuntimeError('ComfyUI hat keine Videodatei in der History gemeldet')
             item=matches[0];file=str(item.get('filename',''));suffix=Path(file).suffix.lower()
             query=urlencode({'filename':file,'subfolder':item.get('subfolder',''),'type':item.get('type','output')})
-            output=root/'outputs'/('RF_'+jid[:8]+'_'+profile+suffix)
+            output=root/'outputs'/result_filename(job,suffix)
             tmp=output.with_name(output.name+'.partial.'+uuid.uuid4().hex)
             try:
                 with urlopen(COMFY+'/view?'+query,timeout=90) as response,tmp.open('xb') as f:
@@ -182,15 +182,16 @@ class Worker:
                     if not claim(shared,jid,station):continue
                     self.active_job=jid
                     started=utc()
-                    def update(percent,detail,state='RUNNING',prompt_id=None):
+                    def update(percent,detail,state='RUNNING',prompt_id=None,output=None):
                         atomic_json(folder/'state.json',{'state':state,'station':station,'updated':utc(),
-                            'progress':percent,'detail':detail,'prompt_id':prompt_id,'started':started,'station_name':cfg.get('station_name',station)})
+                            'progress':percent,'detail':detail,'prompt_id':prompt_id,'started':started,'station_name':cfg.get('station_name',station),**({'output':output} if output else {})})
                     try:
                         if (folder/'cancel.json').exists():update(0,'Vor Start storniert','CANCELLED')
                         elif job['kind']=='connectivity':
                             report='RenderFarm NAS-TEST (KEIN VIDEO)\nStation: '+station+'\nJob: '+jid+'\nUTC: '+utc()+'\n'
-                            (root/'outputs'/(jid[:8]+'_connectivity.txt')).write_text(report,encoding='utf-8')
-                            update(100,'Dateiübertragung bestätigt; kein KI-Video erzeugt','DONE')
+                            name=result_filename(job,'.txt')
+                            (root/'outputs'/name).write_text(report,encoding='utf-8')
+                            update(100,'Dateiübertragung bestätigt; kein KI-Video erzeugt','DONE',output=name)
                         elif job['kind']=='comfy_video':
                             outcome=render(shared,job,update,lambda:(folder/'cancel.json').exists(),self.stop)
                             if outcome.get('cancelled'):update(0,outcome['note'],'CANCELLED')

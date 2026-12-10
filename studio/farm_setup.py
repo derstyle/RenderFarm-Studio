@@ -35,7 +35,17 @@ def inspect_base(selected):
         raise ValueError('Farm-Ordner kann nicht gelesen werden: '+str(exc)) from exc
     if len(children)>120:
         raise ValueError('Dieser Ordner enthält zu viele Unterordner. Bitte den eigentlichen Farm-Ordner auswählen.')
-    for sub in children:check(sub)
+    for sub in children:
+        if folder in candidates:
+            try:check(sub)
+            except (OSError,ValueError):continue
+        else:check(sub)
+    # Explicitly selected existing farm wins; never merge nested independent farms.
+    if folder in candidates:
+        others=[x.name for x in candidates if x != folder]
+        return {'path':str(folder),'status':'existing','nested':False,
+                'note':'Gewählter Farm-Ordner erkannt. Andere vorhandene Farmen bleiben unverändert.' if others else 'Bestehende Farm erkannt – Aufträge und Projekte bleiben erhalten.',
+                'other_farms':others,'archive':str(folder/'Archiv'),'model_directory':str(folder/'Modelle')}
     if len(candidates)>1:
         names=', '.join(x.name for x in candidates[:5])
         raise ValueError('Mehrere Farmen gefunden ('+names+'). Bitte den gewünschten Farm-Unterordner direkt auswählen.')

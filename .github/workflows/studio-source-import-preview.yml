@@ -51,7 +51,7 @@ jobs:
         run: python packaging/windows/build_zip.py
       - uses: actions/upload-artifact@v6
         with:
-          name: RenderFarm-Studio-0.9.3-Windows-TEST
+          name: RenderFarm-Studio-0.9.4-Windows-TEST
           path: studio/dist/*.zip
           if-no-files-found: error
           retention-days: 30
@@ -74,7 +74,7 @@ jobs:
         run: bash packaging/linux/build.sh
       - uses: actions/upload-artifact@v6
         with:
-          name: RenderFarm-Studio-0.9.3-Linux-TEST
+          name: RenderFarm-Studio-0.9.4-Linux-TEST
           path: studio/dist/*.deb
           if-no-files-found: error
           retention-days: 30
@@ -89,12 +89,12 @@ jobs:
       - name: Archive exact source
         run: |
           mkdir -p dist
-          git archive --format=zip --prefix=RenderFarm-Studio-0.9.3/ --output=dist/RenderFarm_Studio_Source_0.9.3.zip HEAD:studio
+          git archive --format=zip --prefix=RenderFarm-Studio-0.9.4/ --output=dist/RenderFarm_Studio_Source_0.9.4.zip HEAD:studio
           git rev-parse HEAD > dist/Source-Commit.txt
           (cd dist && sha256sum *.zip > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v6
         with:
-          name: RenderFarm-Studio-0.9.3-Source
+          name: RenderFarm-Studio-0.9.4-Source
           path: dist/
           if-no-files-found: error
           retention-days: 30

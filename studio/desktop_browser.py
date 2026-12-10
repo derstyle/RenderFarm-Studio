@@ -69,7 +69,7 @@ def open_renderfarm(url=DEFAULT_URL):
             profile = profile_root / 'DampfradLabs' / 'RenderFarm' / 'BrowserProfile'
             profile.mkdir(parents=True, exist_ok=True)
             cmd = [str(browser_exe), f'--user-data-dir={profile}', '--no-first-run',
-                   '--no-default-browser-check', '--disk-cache-size=16777216', f'--app={url}']
+                   '--no-default-browser-check', '--start-maximized', '--disk-cache-size=16777216', f'--app={url}']
             try:
                 subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL, close_fds=True,

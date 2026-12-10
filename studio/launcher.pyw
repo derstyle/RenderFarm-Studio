@@ -6,7 +6,7 @@ import json,os,runpy,sys
 from desktop_browser import open_renderfarm
 HERE=Path(__file__).resolve().parent
 URL='http://127.0.0.1:8765/'
-VERSION='0.9.4-unified'
+VERSION='0.9.5-unified'
 
 def message(title,text):
     try:

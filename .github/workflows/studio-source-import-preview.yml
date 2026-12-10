@@ -49,10 +49,15 @@ jobs:
       - name: Build Windows ZIP
         working-directory: studio
         run: python packaging/windows/build_zip.py
+      - name: Stage installer files for single ZIP download
+        working-directory: studio
+        run: |
+          python -m zipfile -e dist/RenderFarm_Studio_Windows_0.9.5.zip dist/windows-payload
+          python -c "from pathlib import Path; p=Path('dist/windows-payload/RenderFarm-Studio-0.9.5'); assert (p/'INSTALL_WINDOWS.cmd').is_file() and (p/'service_manager.py').is_file() and (p/'farm_setup.py').is_file(); assert not list(p.rglob('*.zip'))"
       - uses: actions/upload-artifact@v6
         with:
-          name: RenderFarm-Studio-0.9.4-Windows-TEST
-          path: studio/dist/*.zip
+          name: RenderFarm-Studio-0.9.5-Windows-TEST
+          path: studio/dist/windows-payload/
           if-no-files-found: error
           retention-days: 30
   linux:
@@ -74,7 +79,7 @@ jobs:
         run: bash packaging/linux/build.sh
       - uses: actions/upload-artifact@v6
         with:
-          name: RenderFarm-Studio-0.9.4-Linux-TEST
+          name: RenderFarm-Studio-0.9.5-Linux-TEST
           path: studio/dist/*.deb
           if-no-files-found: error
           retention-days: 30
@@ -88,13 +93,12 @@ jobs:
           persist-credentials: false
       - name: Archive exact source
         run: |
-          mkdir -p dist
-          git archive --format=zip --prefix=RenderFarm-Studio-0.9.4/ --output=dist/RenderFarm_Studio_Source_0.9.4.zip HEAD:studio
-          git rev-parse HEAD > dist/Source-Commit.txt
-          (cd dist && sha256sum *.zip > SHA256SUMS.txt)
+          mkdir -p dist/source
+          git archive --format=tar --prefix=RenderFarm-Studio-0.9.5/ HEAD:studio | tar -xf - -C dist/source
+          git rev-parse HEAD > dist/source/Source-Commit.txt
       - uses: actions/upload-artifact@v6
         with:
-          name: RenderFarm-Studio-0.9.4-Source
-          path: dist/
+          name: RenderFarm-Studio-0.9.5-Source
+          path: dist/source/
           if-no-files-found: error
           retention-days: 30

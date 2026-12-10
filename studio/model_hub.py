@@ -61,6 +61,10 @@ CATALOG += [
  reference('f5tts','F5-TTS','voice','Referenzbasierte TTS','Sprachausgabe nach einer autorisierten Referenz; Gewichte und Nutzungsrechte separat prüfen.','https://github.com/SWivid/F5-TTS','medium'),
  reference('elevenlabs','ElevenLabs','voice','Cloud / optional','Online-Sprachausgabe und Voice Design; separates Konto und Tarif. Keine API-Anbindung in dieser Version.','https://elevenlabs.io','cloud','locked'),
 ]
+CATALOG += [
+ reference('qwen4_35b','Qwen4-35B-A3B','assistant','Multimodale Analyse · 35B / 3B aktiv','Text, Bild und Video verstehen; Textausgabe, Regie, Storyboards und Qualitätsanalyse. Nativ bis 1 Mio. Token, kein lokales Leistungsversprechen. 4-Bit-Gewichte allein rechnerisch ca. 17,5 GB; Backend und Quantisierung separat prüfen.','https://huggingface.co/Qwen/Qwen4-35B-A3B','moe35'),
+ reference('qwen35_2b','Qwen3.5-2B','assistant','Kompakte multimodale Assistenz','Kleiner Kandidat für lokale Text- und Bildanalyse; Videoeingaben nur bei unterstütztem Backend. Quantisierung und kurzer Kontext für Laptop-Tests. Kein Renderadapter.','https://huggingface.co/Qwen/Qwen3.5-2B','assistant_small'),
+]
 # Existing catalog entries get bands without changing download/adapter behavior.
 for m in CATALOG:
     if 'hardware_band' not in m:

@@ -19,6 +19,7 @@ class DesktopBrowserR1Tests(unittest.TestCase):
             cmd=popen.call_args.args[0]
             self.assertIn('--app=http://127.0.0.1:8765/',cmd)
             self.assertIn('--no-first-run',cmd)
+            self.assertIn('--start-maximized',cmd)
             self.assertTrue(any('--user-data-dir=' in s and 'BrowserProfile' in s for s in cmd))
             fallback.assert_not_called()
     def test_chrome_app_mode_avoids_profile_picker_when_edge_missing(self):

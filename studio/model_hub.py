@@ -28,7 +28,6 @@ CATALOG=[
  {'id':'flux2dev','title':'FLUX.2 [dev]','category':'image','tier':'locked','level':'Neueres großes Bildmodell','needs_gb':None,'render_profile':None,'source':'https://huggingface.co/black-forest-labs/FLUX.2-dev','description':'Bildmodell. Zugang/Zustimmung und Lizenz beachten; kein getesteter RenderFarm-Adapter.','files':[]},
  {'id':'sd15','title':'Stable Diffusion 1.5','category':'image','tier':'external','level':'Leichtes Legacy-Bildmodell','needs_gb':None,'render_profile':None,'source':'https://huggingface.co/runwayml/stable-diffusion-v1-5','description':'Legacy-Bildgenerierung für viele LoRA- und Animationsworkflows, keine eigene RenderFarm-Pipeline.','files':[]},
  {'id':'flux2klein','title':'FLUX.2 Klein','category':'image','tier':'external','level':'Kompaktere Bildmodell-Familie','needs_gb':None,'render_profile':None,'source':'https://huggingface.co/collections/black-forest-labs/flux2','description':'Mehrere Varianten mit unterschiedlichen Lizenz-/Hardwareanforderungen; vor Einrichtung Variante wählen.','files':[]},
- {'id':'unfiltered','title':'18+ / weniger gefilterte Checkpoints','category':'adult','tier':'external','level':'Abhängig vom Basismodell','needs_gb':None,'render_profile':None,'source':'https://huggingface.co/models','description':'Eigene, rechtmäßig bezogene Modelle. Kein allgemeiner Filter- oder Qualitätsstandard. Keine ungeprüften Drittanbieter-Downloads.','files':[]},
  {'id':'paid_video','title':'Cloud-Videoanbieter (optional)','category':'paid','tier':'locked','level':'Anbieterabhängig','needs_gb':None,'render_profile':None,'source':'https://leonardo.ai/models','description':'Kostenpflichtige oder zugangsbeschränkte Cloud-Angebote – kein lokales Modellpaket, keine Zahlung innerhalb der RenderFarm.','files':[]},
 ]
 # Reference-only entries: no downloads or code execution by the Studio.
@@ -65,6 +64,28 @@ CATALOG += [
  reference('qwen4_35b','Qwen4-35B-A3B','assistant','Multimodale Analyse · 35B / 3B aktiv','Text, Bild und Video verstehen; Textausgabe, Regie, Storyboards und Qualitätsanalyse. Nativ bis 1 Mio. Token, kein lokales Leistungsversprechen. 4-Bit-Gewichte allein rechnerisch ca. 17,5 GB; Backend und Quantisierung separat prüfen.','https://huggingface.co/Qwen/Qwen4-35B-A3B','moe35'),
  reference('qwen35_2b','Qwen3.5-2B','assistant','Kompakte multimodale Assistenz','Kleiner Kandidat für lokale Text- und Bildanalyse; Videoeingaben nur bei unterstütztem Backend. Quantisierung und kurzer Kontext für Laptop-Tests. Kein Renderadapter.','https://huggingface.co/Qwen/Qwen3.5-2B','assistant_small'),
 ]
+CATALOG += [
+ reference('flux2klein4b','FLUX.2 Klein 4B','image','Kompakte Bildgenerierung und Bearbeitung','Destillierte 4B-Variante für schnelle Entwürfe. Backend und Speicherbedarf prüfen.','https://huggingface.co/black-forest-labs/FLUX.2-klein-4B','medium'),
+ reference('flux2kleinbase4b','FLUX.2 Klein Base 4B','image','Basisvariante für kreative Workflows','Nicht destillierte 4B-Basisvariante; flexible Sampling-Einstellungen und Anpassung.','https://huggingface.co/black-forest-labs/FLUX.2-klein-base-4B','medium'),
+ reference('zimagebase','Z-Image Base 6B','image','Bildgenerierung und Anpassung','6B-Basismodell, nicht die Turbo-Variante. Sampling und Speicherbedarf separat testen.','https://huggingface.co/Tongyi-MAI/Z-Image','heavy'),
+ reference('wan21_t2v_13b','Wan 2.1 T2V 1.3B','video','Kleineres Text-zu-Video-Modell','Hersteller nennt 8,19 GB VRAM für seinen Referenzworkflow. Kleines Videomodell für kurze Clips; kein eigener Studio-Adapter.','https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B','medium'),
+]
+# Verified open-weight editions; license is not an output-filter or safety claim.
+OPEN_EDITIONS={
+ 'flux1schnell':('https://huggingface.co/black-forest-labs/FLUX.1-schnell','Apache-2.0'),
+ 'flux2klein4b':('https://huggingface.co/black-forest-labs/FLUX.2-klein-4B','Apache-2.0'),
+ 'flux2kleinbase4b':('https://huggingface.co/black-forest-labs/FLUX.2-klein-base-4B','Apache-2.0'),
+ 'zimageturbo':('https://huggingface.co/Tongyi-MAI/Z-Image-Turbo','Apache-2.0'),
+ 'zimagebase':('https://huggingface.co/Tongyi-MAI/Z-Image','Apache-2.0'),
+ 'wan21_t2v_13b':('https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B','Apache-2.0'),
+ 'wan22_5b':('https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B','Apache-2.0'),
+ 'wan22_t2v_14b':('https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B','Apache-2.0'),
+}
+for m in CATALOG:
+    if m['id'] in OPEN_EDITIONS:
+        m['open_weights']=True
+        m['license_source'],m['license_name']=OPEN_EDITIONS[m['id']]
+        m['filter_status']='Nicht bewertet; offene Gewichte sind keine Aussage zur Inhaltsfilterung.'
 # Existing catalog entries get bands without changing download/adapter behavior.
 for m in CATALOG:
     if 'hardware_band' not in m:

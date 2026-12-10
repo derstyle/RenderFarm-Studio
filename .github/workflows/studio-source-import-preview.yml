@@ -52,11 +52,11 @@ jobs:
       - name: Stage installer files for single ZIP download
         working-directory: studio
         run: |
-          python -m zipfile -e dist/RenderFarm_Studio_Windows_0.9.7.zip dist/windows-payload
-          python -c "from pathlib import Path; p=Path('dist/windows-payload/RenderFarm-Studio-0.9.7'); assert (p/'INSTALL_WINDOWS.cmd').is_file() and (p/'service_manager.py').is_file() and (p/'farm_setup.py').is_file(); assert not list(p.rglob('*.zip'))"
+          python -m zipfile -e dist/RenderFarm_Studio_Windows_0.9.8.zip dist/windows-payload
+          python -c "from pathlib import Path; p=Path('dist/windows-payload/RenderFarm-Studio-0.9.8'); assert (p/'INSTALL_WINDOWS.cmd').is_file() and (p/'service_manager.py').is_file() and (p/'farm_setup.py').is_file(); assert not list(p.rglob('*.zip'))"
       - uses: actions/upload-artifact@v6
         with:
-          name: RenderFarm-Studio-0.9.7-Windows-TEST
+          name: RenderFarm-Studio-0.9.8-Windows-TEST
           path: studio/dist/windows-payload/
           if-no-files-found: error
           retention-days: 30
@@ -79,7 +79,7 @@ jobs:
         run: bash packaging/linux/build.sh
       - uses: actions/upload-artifact@v6
         with:
-          name: RenderFarm-Studio-0.9.7-Linux-TEST
+          name: RenderFarm-Studio-0.9.8-Linux-TEST
           path: studio/dist/*.deb
           if-no-files-found: error
           retention-days: 30
@@ -94,11 +94,11 @@ jobs:
       - name: Archive exact source
         run: |
           mkdir -p dist/source
-          git archive --format=tar --prefix=RenderFarm-Studio-0.9.7/ HEAD:studio | tar -xf - -C dist/source
+          git archive --format=tar --prefix=RenderFarm-Studio-0.9.8/ HEAD:studio | tar -xf - -C dist/source
           git rev-parse HEAD > dist/source/Source-Commit.txt
       - uses: actions/upload-artifact@v6
         with:
-          name: RenderFarm-Studio-0.9.7-Source
+          name: RenderFarm-Studio-0.9.8-Source
           path: dist/source/
           if-no-files-found: error
           retention-days: 30

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 src=$(cd -- "$(dirname -- "$0")/../.." && pwd)
-output=${1:-"$src/dist/RenderFarm_Studio_Linux_0.9.7_all.deb"}
+output=${1:-"$src/dist/RenderFarm_Studio_Linux_0.9.8_all.deb"}
 mkdir -p "$(dirname "$output")"
 stage=$(mktemp -d); trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/DEBIAN" "$stage/usr/bin" "$stage/usr/share/applications" "$stage/usr/share/icons/hicolor/256x256/apps" "$stage/usr/share/renderfarm-studio-unified"
@@ -18,14 +18,14 @@ for name in ['README.md','LICENSE','CHANGELOG_091.md','CHANGELOG_092.md','CHANGE
 PY
 cat > "$stage/DEBIAN/control" <<'EOF'
 Package: renderfarm-studio-unified
-Version: 0.9.7
+Version: 0.9.8
 Section: graphics
 Priority: optional
 Architecture: all
 Depends: python3 (>= 3.10)
 Suggests: python3-tk, zenity
 Maintainer: Dampfrad Labs
-Description: RenderFarm Studio Unified 0.9.7 (Test-Alpha)
+Description: RenderFarm Studio Unified 0.9.8 (Test-Alpha)
  Private RenderFarm, Sender, GPU-Worker und Wan 2.2 TI2V 5B Modellverwaltung.
  Ein gemeinsamer Farm-Ordner; externe Transfer-Ordner bleiben unberuehrt.
  ComfyUI, GPU-Treiber und Modellgewichte sind separate Voraussetzungen.

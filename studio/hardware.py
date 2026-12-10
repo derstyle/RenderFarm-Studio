@@ -102,10 +102,8 @@ def detect():
         details['gpu']=[{'name':line.split(': ',1)[-1][:110],'vram_gib':None,'driver':'unverified'} for line in out.splitlines() if any(t in line.lower() for t in ('vga compatible controller','3d controller'))][:3]
     details['gpu_detection_note'] = ('Grafikkarte erkannt. VRAM noch nicht auslesbar; passenden Herstellertreiber/GPU-Tool prüfen.' if details['gpu'] and all(g.get('vram_gib') is None for g in details['gpu']) else 'Automatische GPU-Erkennung abgeschlossen.' if details['gpu'] else 'Keine GPU gefunden. Grafiktreiber bzw. NVIDIA-SMI prüfen.')
     # HTTP only to loopback; never expose ComfyUI on a public port.
-    import urllib.request
-    try:
-        with urllib.request.urlopen('http://127.0.0.1:8188/system_stats',timeout=.7) as r: details['comfy_reachable']=(r.status==200)
-    except Exception:pass
+    from comfy_service import resolve_endpoint
+    details['comfy_reachable']=resolve_endpoint()['reachable']
     return details
 
 def recommendations(info):

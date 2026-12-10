@@ -1,4 +1,4 @@
-"""RenderFarm Studio Unified 0.9.9: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.10: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
@@ -7,7 +7,7 @@ from desktop_browser import open_renderfarm
 from farm_core import load_json,atomic_json,list_jobs,list_nodes,create_job,cancel,remove_finished_job,retry_pending_cleanup,ensure,is_transfer_path,reject_transfer_path,valid_result_name
 from hardware import detect,recommendations
 from worker import Worker,preflight
-from comfy_service import ComfyManager,discover,shared_models_dir,diagnostic,suggested_shared_model_dirs
+from comfy_service import ComfyManager,discover,shared_models_dir,diagnostic,suggested_shared_model_dirs,valid_port
 from model_hub import DownloadManager,catalog_public
 from model_library import ModelLibrary
 from model_requirements import inventory,assess
@@ -26,7 +26,7 @@ OLD_CFG=Path.home()/'.renderfarm_studio_unified_alpha07'/'config.json'
 OLDER_CFG=Path.home()/'.renderfarm_studio_unified_alpha06'/'config.json'
 SUPPORT_URL='https://buymeacoffee.com/dampfradlabs'
 PROJECT_URL='https://github.com/derstyle/RenderFarm-Studio'
-DEFAULT={'role':None,'shared_root':'','station_id':'rf'+uuid.uuid4().hex[:12], 'station_name':'Renderstation','onboarded':False,'model_policy':'manual','comfy_path':'','comfy_autostart':False,'archive_root':'','archive_type':'local','shared_models_root':'','model_download_root':'','known_farms':[],'farm_preferences':{}}
+DEFAULT={'role':None,'shared_root':'','station_id':'rf'+uuid.uuid4().hex[:12], 'station_name':'Renderstation','onboarded':False,'model_policy':'manual','comfy_path':'','comfy_port':0,'comfy_autostart':False,'archive_root':'','archive_type':'local','shared_models_root':'','model_download_root':'','known_farms':[],'farm_preferences':{}}
 
 def load_cfg():
     data=load_json(CFG,None)
@@ -37,6 +37,8 @@ def load_cfg():
     data={**DEFAULT,**data}
     # Never inherit automatic GPU process startup from older builds.
     data['comfy_autostart']=False
+    try:data['comfy_port']=valid_port(data.get('comfy_port'))
+    except ValueError:data['comfy_port']=0
     if not isinstance(data.get('farm_preferences'),dict):data['farm_preferences']={}
     # Never reconnect to the external transfer folder after an update.
     if is_transfer_path(data.get('shared_root')):
@@ -93,16 +95,16 @@ def model_storage_path():
 
 def station_setup_status(root):
     cfg=CONFIG.copy()
-    comfy=COMFY_MANAGER.status(cfg.get('comfy_path',''))
+    comfy=COMFY_MANAGER.status(cfg.get('comfy_path',''),cfg.get('comfy_port',0))
     steps=[]
     if not root or not Path(root).is_dir():
         steps.append({'ok':False,'title':'Farm-Speicher verbinden','detail':'Vorhandenen lokalen/NAS-Ordner waehlen; Sender und Worker nutzen dieselbe Farm-Basis.'})
     else:
         steps.append({'ok':True,'title':'Farm-Speicher verbunden','detail':'Ordner vorhanden. Fuer Mehrrechnerbetrieb Schreibrechte auf beiden PCs pruefen.'})
     steps.append({'ok':bool(comfy.get('found')),'title':'ComfyUI-Installation erkennen',
-                  'detail':comfy.get('path') or 'ComfyUI fehlt oder der portable Ordner wurde nicht gefunden. Unter Modelle & Installation Ordner waehlen.'})
+                  'detail':comfy.get('path') or (comfy.get('url')+' antwortet; Installationspfad optional' if comfy.get('reachable') else 'ComfyUI Desktop/Portable nicht erkannt. Lokale Instanz starten oder Pfad wählen.')})
     steps.append({'ok':bool(comfy.get('reachable')),'title':'ComfyUI laeuft lokal',
-                  'detail':'127.0.0.1:8188 erreichbar' if comfy.get('reachable') else 'ComfyUI jetzt starten, danach Modelle und Nodes pruefen. Eine laufende Station ohne ComfyUI kann nur NAS-Tests machen.'})
+                  'detail':comfy.get('detail','ComfyUI prüfen')})
     path=cfg.get('shared_models_root','')
     if path:
         steps.append({'ok':bool(shared_models_dir(path)),'title':'Gemeinsame Modelle',
@@ -115,7 +117,7 @@ def station_setup_status(root):
         if suggestions:
             steps.append({'ok':True,'title':'NAS-Modelle gefunden',
                           'detail':'Vorhandene Ordner in der Nähe der Farm: '+', '.join(suggestions[:2])+'; unter Modelle & Installation übernehmen.'})
-    fresh=bool(time.monotonic()-LAST_PREFLIGHT['checked_at']<300)
+    fresh=bool(time.monotonic()-LAST_PREFLIGHT['checked_at']<300 and LAST_PREFLIGHT.get('url')==comfy.get('url'))
     ready_5b=fresh and bool(LAST_PREFLIGHT['profiles'].get('wan22_5b',{}).get('ready'))
     if comfy.get('reachable'):
         if fresh:
@@ -123,9 +125,9 @@ def station_setup_status(root):
         else:
             note='Bitte "ComfyUI / Modelle pruefen" anklicken; Nodes und Gewichte muessen mit dem echten ComfyUI abgeglichen werden.'
         steps.append({'ok':ready_5b,'title':'Wan 2.2 5B · Modell & Nodes geprueft','detail':note})
-    steps.append({'ok':WORKER.running(),'title':'Renderstation aktiviert',
-                  'detail':'Worker aktiv' if WORKER.running() else 'Station starten, sobald ComfyUI und Modellprofil bereit sind.'})
-    return {'steps':steps,'ready_to_render':bool(root and comfy.get('reachable') and WORKER.running() and ready_5b),
+    steps.append({'ok':WORKER.running() and not WORKER.stop.is_set(),'title':'Renderstation aktiviert','action':'worker_toggle',
+                  'detail':'Pause angefordert – aktiver Job endet sicher' if WORKER.running() and WORKER.stop.is_set() else 'Worker aktiv – klicken zum Pausieren' if WORKER.running() else 'Station starten – hier klicken'})
+    return {'steps':steps,'ready_to_render':bool(root and comfy.get('reachable') and WORKER.running() and not WORKER.stop.is_set() and ready_5b),
             'note':'Renderbereit ist erst nach erfolgreicher Modell-/Node-Pruefung und echtem GPU-Test bestaetigt.'}
 
 def respond(handler,code,data,cookie=None):
@@ -187,14 +189,15 @@ def presence_loop():
         root=cfg.get('shared_root','')
         if cfg.get('onboarded') and root and safe_farm_profile(root) is not None:
             try:
-                running=WORKER.running()
+                running=WORKER.running() and not WORKER.stop.is_set()
                 if running and cfg.get('role') in ('worker','solo'):
                     if time.monotonic()-last_profile_check>=35:
                         last_profile_check=time.monotonic()
-                        if not COMFY_MANAGER.status(cfg.get('comfy_path','')).get('reachable'):
+                        comfy=COMFY_MANAGER.status(cfg.get('comfy_path',''),cfg.get('comfy_port',0))
+                        if not comfy.get('reachable'):
                             ready=False;note='ComfyUI nicht erreichbar'
                         else:
-                            d=preflight('wan22_5b')
+                            d=preflight('wan22_5b',base=comfy['url'])
                             ready=bool(d.get('ready'));note=d.get('detail','Unbekannter Modellstatus')
                 else:
                     ready=False;note='Worker pausiert' if cfg.get('role')!='sender' else 'Sender online'
@@ -255,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.9-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.10-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             return respond(self,200,{'signed_in':bool(user),'user':user,'options':{
@@ -303,12 +306,12 @@ class Handler(BaseHTTPRequestHandler):
                 'members':list_members(root),'farm_profile':safe_farm_profile(root),
                 'update_notice':current(root),'worker_running':WORKER.running(),
                 'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),
-                'active_job':WORKER.active_job,
+                'active_job':WORKER.active_job,'station_setup':station_setup_status(root),
                 'station_id':CONFIG.get('station_id'),'shared_root':root,
                 'chat':list_messages(root,limit=40),'server_time':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()})
         if path=='/api/state':
             root=CONFIG['shared_root']
-            h=cached_hardware();data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':list_members(root),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.9-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path','')),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':list_members(root),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.10-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -349,9 +352,10 @@ class Handler(BaseHTTPRequestHandler):
             if 'refresh=1' in urlparse(self.path).query:LAST_HARDWARE.update(value=None)
             h=cached_hardware();return respond(self,200,{'hardware':h,'models':recommendations(h),'checked_at':time.time()})
         if path=='/api/preflight':
-            profiles={p:preflight(p) for p in ('wan22_5b','wan21_gguf')}
-            LAST_PREFLIGHT.update(checked_at=time.monotonic(),profiles=profiles)
-            return respond(self,200,{'profiles':profiles})
+            comfy=COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))
+            profiles={p:preflight(p,base=comfy['url']) if comfy['reachable'] else {'ready':False,'detail':comfy['detail']} for p in ('wan22_5b','wan21_gguf')}
+            LAST_PREFLIGHT.update(checked_at=time.monotonic(),profiles=profiles,url=comfy['url'])
+            return respond(self,200,{'profiles':profiles,'comfy':comfy,'station_setup':station_setup_status(CONFIG.get('shared_root',''))})
         if path=='/':path='/index.html'
         if path.startswith('/assets/'):
             p=(APP/'web'/path.lstrip('/')).resolve()
@@ -558,15 +562,18 @@ class Handler(BaseHTTPRequestHandler):
                 if action=='configure':
                     hint=str(payload.get('path','')).strip()
                     reject_transfer_path(hint)
-                    if hint and not discover(hint):raise ValueError('Der angegebene Ordner enthält keine vollständige ComfyUI-Installation mit main.py und models')
+                    if hint and not discover(hint):raise ValueError('ComfyUI-Ordner nicht erkannt; bei Desktop den Pfad leer lassen und lokale Instanz starten.')
+                    port=valid_port(payload.get('port',CONFIG.get('comfy_port',0)))
+                    if WORKER.active_job:raise ValueError('Server während eines Renderjobs nicht wechseln')
                     flag=payload.get('autostart',False)
                     if not isinstance(flag,bool):raise ValueError('Auto-Start muss true/false sein')
-                    CONFIG.update(comfy_path=hint,comfy_autostart=False)
+                    CONFIG.update(comfy_path=hint,comfy_port=port,comfy_autostart=False)
+                    LAST_PREFLIGHT.update(checked_at=0,profiles={},url='')
                     atomic_json(CFG,CONFIG)
-                    return respond(self,200,{'ok':True,'comfy':COMFY_MANAGER.status(hint)})
+                    return respond(self,200,{'ok':True,'comfy':COMFY_MANAGER.status(hint,port)})
                 if action=='start':
                     if CONFIG.get('role') not in ('worker','solo'):raise ValueError('ComfyUI nur auf Renderstation/Solo bewusst starten')
-                    return respond(self,200,{'comfy':COMFY_MANAGER.start(CONFIG.get('comfy_path',''),CONFIG.get('shared_models_root',''))})
+                    return respond(self,200,{'comfy':COMFY_MANAGER.start(CONFIG.get('comfy_path',''),CONFIG.get('shared_models_root',''),CONFIG.get('comfy_port',0))})
                 if action=='shared_models':
                     folder=str(payload.get('path','')).strip()
                     if folder and not shared_models_dir(folder):raise ValueError('Modellordner nicht erreichbar – NAS zuvor im System verbinden')
@@ -591,7 +598,7 @@ class Handler(BaseHTTPRequestHandler):
                 if action in ('remove','restore','purge','unregister'):
                     if action!='unregister':
                         if WORKER.running() or WORKER.active_job:raise ValueError('Renderstation vor Änderung eigener Modellkopien pausieren')
-                        status=COMFY_MANAGER.status(CONFIG.get('comfy_path',''))
+                        status=COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))
                         if status.get('reachable') or status.get('managed_running'):raise ValueError('ComfyUI zuerst bewusst beenden. Kein fremder Prozess wird gestoppt.')
                         if DOWNLOAD_MANAGER.thread is not None and DOWNLOAD_MANAGER.thread.is_alive():raise ValueError('Modelldownload zuerst abschließen')
                     note=MODEL_LIBRARY.change(str(payload.get('id','')),action,payload.get('confirmed') is True)
@@ -663,7 +670,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.9 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.10 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     if not args.no_browser:threading.Timer(0.7,lambda:open_renderfarm(url)).start()
     try:server.serve_forever(poll_interval=.5)

@@ -11,11 +11,11 @@ WORKFLOWS={
  'wan21_gguf':('wan21_legacy_approved_workflow.json',{'UnetLoaderGGUF':'wan2.1-i2v-14b-480p-Q3_K_S.gguf','VAELoader':'wan_2.1_vae.safetensors'})
 }
 
-def _get(path, timeout=7):
-    with urlopen(COMFY+path,timeout=timeout) as r:return json.loads(r.read())
-def _post(path, data, timeout=15):
+def _get(path, timeout=7, base=None):
+    with urlopen((base or COMFY)+path,timeout=timeout) as r:return json.loads(r.read())
+def _post(path, data, timeout=15, base=None):
     body=json.dumps(data).encode('utf-8')
-    with urlopen(Request(COMFY+path,body,headers={'Content-Type':'application/json'}),timeout=timeout) as r:return json.loads(r.read())
+    with urlopen(Request((base or COMFY)+path,body,headers={'Content-Type':'application/json'}),timeout=timeout) as r:return json.loads(r.read())
 
 def workflow(profile):
     if profile not in WORKFLOWS:raise ValueError('Unbekanntes Videoprofil')
@@ -25,13 +25,13 @@ def workflow(profile):
         raise ValueError('Workflow im Paket ungültig')
     return doc
 
-def preflight(profile):
+def preflight(profile,base=None):
     """Verify local ComfyUI node classes and required model filenames; never download."""
     wf=workflow(profile)
     try:
-        info=_get('/object_info',timeout=14)
+        info=_get('/object_info',timeout=14,**({'base':base} if base else {}))
     except (OSError,ValueError,urllib.error.URLError,TimeoutError) as e:
-        return {'ready':False,'detail':'ComfyUI (127.0.0.1:8188) nicht erreichbar: '+str(e)[:160]}
+        return {'ready':False,'detail':'ComfyUI nicht erreichbar: '+str(e)[:160]}
     missing=sorted(set(x['class_type'] for x in wf.values())-set(info))
     if missing:
         note='ComfyUI-Nodes fehlen: '+', '.join(missing)
@@ -51,14 +51,14 @@ def preflight(profile):
     if missing_models:return {'ready':False,'detail':'Modelle nicht im lokalen ComfyUI gefunden: '+', '.join(missing_models)}
     return {'ready':True,'detail':'Nodes und Modellnamen in ComfyUI erkannt; GPU-Rendertest noch offen'}
 
-def _upload_image(path):
+def _upload_image(path,base=None):
     path=Path(path);ext=path.suffix.lower()
     if ext not in ('.png','.jpg','.jpeg','.webp'):raise ValueError('Unzulässiges Bildformat')
     if path.stat().st_size>30*1024*1024:raise ValueError('Bild >30 MiB')
     boundary='rf'+uuid.uuid4().hex
     mime='jpeg' if ext in ('.jpg','.jpeg') else ext[1:]
     body=(f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{path.name}"\r\nContent-Type: image/{mime}\r\n\r\n').encode()+path.read_bytes()+f'\r\n--{boundary}--\r\n'.encode()
-    with urlopen(Request(COMFY+'/upload/image',data=body,headers={'Content-Type':'multipart/form-data; boundary='+boundary}),timeout=45) as r:
+    with urlopen(Request((base or COMFY)+'/upload/image',data=body,headers={'Content-Type':'multipart/form-data; boundary='+boundary}),timeout=45) as r:
         response=json.loads(r.read())
     name=response.get('name')
     if not isinstance(name,str) or not name:raise RuntimeError('ComfyUI Bild-Upload fehlgeschlagen')
@@ -77,9 +77,10 @@ def configure_video_output(wf,job):
     wf['3']['inputs']['steps']=OUTPUT_QUALITY_STEPS[quality]
     return {'width':w,'height':h,'steps':OUTPUT_QUALITY_STEPS[quality]}
 
-def render(shared,job,progress,cancel_requested,stopping):
+def render(shared,job,progress,cancel_requested,stopping,base=None):
+    opts={'base':base} if base else {}
     profile=job.get('profile','wan22_5b');wf=workflow(profile)
-    ready=preflight(profile)
+    ready=preflight(profile,**opts)
     if not ready['ready']:raise RuntimeError(ready['detail'])
     jid=job['id'];root=root_path(shared)
     filename=job.get('filename')
@@ -87,7 +88,7 @@ def render(shared,job,progress,cancel_requested,stopping):
     source=root/'assets'/jid/filename
     if not source.is_file():raise RuntimeError('Bild nicht im Farm-Speicher')
     if cancel_requested():return {'cancelled':True,'note':'Abbruch vor GPU-Start'}
-    wf['56']['inputs']['image']=_upload_image(source)
+    wf['56']['inputs']['image']=_upload_image(source,**opts)
     wf['6']['inputs']['text']=job['prompt']
     wf['3']['inputs']['seed']=random.randrange(1,2**32)
     configure_video_output(wf,job)
@@ -96,7 +97,7 @@ def render(shared,job,progress,cancel_requested,stopping):
         wf['55']['inputs']['length']=16*duration+1
     wf['58']['inputs']['filename_prefix']='RenderFarm_'+jid[:12]
     progress(0,'ComfyUI-Workflow wird geprüft und eingesendet')
-    response=_post('/prompt',{'prompt':wf,'client_id':'rf-'+jid},timeout=30)
+    response=_post('/prompt',{'prompt':wf,'client_id':'rf-'+jid},timeout=30,**opts)
     pid=response.get('prompt_id')
     if not pid:raise RuntimeError('ComfyUI hat Workflow abgelehnt: '+str(response.get('node_errors') or response)[:350])
     progress(0,'ComfyUI rendert (kein verlässlicher Prozentwert verfügbar)',prompt_id=pid)
@@ -109,7 +110,7 @@ def render(shared,job,progress,cancel_requested,stopping):
         if time.monotonic()-last_heartbeat>8:
             progress(0,'GPU arbeitet; Fortschritt wird erst bei Ergebnis bestätigt' if not warned else 'Storno wartet auf sicheren Abschluss',prompt_id=pid,state='CANCEL_REQUESTED' if warned else 'RUNNING')
             last_heartbeat=time.monotonic()
-        try:history=_get('/history/'+pid,timeout=12)
+        try:history=_get('/history/'+pid,timeout=12,**opts)
         except (urllib.error.URLError,OSError,TimeoutError):
             time.sleep(3);continue
         record=(history or {}).get(pid)
@@ -126,7 +127,7 @@ def render(shared,job,progress,cancel_requested,stopping):
             output=root/'outputs'/result_filename(job,suffix)
             tmp=output.with_name(output.name+'.partial.'+uuid.uuid4().hex)
             try:
-                with urlopen(COMFY+'/view?'+query,timeout=90) as response,tmp.open('xb') as f:
+                with urlopen((base or COMFY)+'/view?'+query,timeout=90) as response,tmp.open('xb') as f:
                     total=0
                     while True:
                         chunk=response.read(1024*1024)
@@ -161,7 +162,7 @@ class Worker:
                 station=cfg['station_id']
                 atomic_json(root/'stations'/(station+'.json'),{
                     'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.9-unified','last_seen':utc(),
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.10-unified','last_seen':utc(),
                     'online':True,'busy':self.active_job,'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
             except (OSError,ValueError,TypeError) as exc:self.last_error=str(exc)
             time.sleep(12)
@@ -171,7 +172,7 @@ class Worker:
             try:
                 root=ensure(shared)
                 atomic_json(root/'stations'/(station+'.json'),{'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.9-unified','last_seen':utc(),'online':True,'busy':self.active_job,
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.10-unified','last_seen':utc(),'online':True,'busy':self.active_job,
                     'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
                 for job in list_jobs(shared):
                     if self.stop.is_set():break
@@ -193,7 +194,13 @@ class Worker:
                             (root/'outputs'/name).write_text(report,encoding='utf-8')
                             update(100,'Dateiübertragung bestätigt; kein KI-Video erzeugt','DONE',output=name)
                         elif job['kind']=='comfy_video':
-                            outcome=render(shared,job,update,lambda:(folder/'cancel.json').exists(),self.stop)
+                            opts={}
+                            if 'comfy_port' in cfg:
+                                from comfy_service import resolve_endpoint
+                                endpoint=resolve_endpoint(cfg['comfy_port'])
+                                if not endpoint['reachable']:raise RuntimeError('Kein eindeutiger lokaler ComfyUI-Server. Modelle & Installation prüfen.')
+                                opts={'base':endpoint['url']}
+                            outcome=render(shared,job,update,lambda:(folder/'cancel.json').exists(),self.stop,**opts)
                             if outcome.get('cancelled'):update(0,outcome['note'],'CANCELLED')
                             else:
                                 note='Video: '+outcome['output']

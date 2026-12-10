@@ -1,15 +1,94 @@
 """Local ComfyUI discovery and opt-in supervised launch. No shell commands; never installs drivers."""
 from pathlib import Path
 from farm_core import is_transfer_path
-from urllib.request import urlopen
+from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler
+import json
 import subprocess, sys, os, platform, threading, time
 
 URL='http://127.0.0.1:8188/system_stats'
 CONFIG_DIR=Path.home()/'.renderfarm_studio_unified_alpha08'
-def reachable(timeout=0.85):
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+
+def valid_port(value):
+    if value in ('',None,0,'0'):return 0
+    if isinstance(value,bool) or not str(value).isdigit():raise ValueError('Port muss eine Zahl von 1 bis 65535 sein')
+    port=int(value)
+    if not 1<=port<=65535:raise ValueError('Port muss zwischen 1 und 65535 liegen')
+    return port
+
+def probe(port,timeout=.55):
+    # No proxy, redirects, external URL or server supplied host.
     try:
-        with urlopen(URL,timeout=timeout) as r:return r.status==200
-    except Exception:return False
+        opener=build_opener(ProxyHandler({}),_NoRedirect())
+        with opener.open(f'http://127.0.0.1:{port}/system_stats',timeout=timeout) as r:
+            data=json.loads(r.read(1024*1024))
+        return isinstance(data,dict) and isinstance(data.get('system'),dict) and isinstance(data.get('devices'),list)
+    except (OSError,ValueError,TypeError):return False
+
+def resolve_endpoint(port=0):
+    port=valid_port(port)
+    candidates=[port] if port else [8188,8000]
+    matches=[p for p in candidates if probe(p)]
+    return {'port':matches[0] if len(matches)==1 else None,'url':f'http://127.0.0.1:{matches[0]}' if len(matches)==1 else '',
+            'reachable':len(matches)==1,'ambiguous':len(matches)>1,'candidates':matches,'checked_ports':candidates}
+
+def reachable(timeout=0.85):
+    # Legacy helper retained for tests and diagnostics; real station uses configured endpoint.
+    return probe(8188,timeout)
+
+def desktop_info():
+    """Read known desktop metadata only. Never run or edit the desktop app."""
+    home=Path.home()
+    if platform.system()!='Windows':return {'found':False,'roots':[],'model_roots':[],'path':''}
+    roaming=Path(os.environ.get('APPDATA') or home/'AppData/Roaming')
+    local=Path(os.environ.get('LOCALAPPDATA') or home/'AppData/Local')
+    roots=[];models=[];evidence=[]
+    def add(seq,p):
+        try:
+            p=Path(p).expanduser()
+            if p.is_absolute() and not is_transfer_path(p) and p.is_dir() and p not in seq:seq.append(p)
+        except (OSError,RuntimeError,ValueError):pass
+    def read(p):
+        try:
+            if p.is_file() and p.stat().st_size<=2*1024*1024:return json.loads(p.read_text(encoding='utf-8-sig'))
+        except (OSError,ValueError,TypeError):pass
+        return None
+    old=read(roaming/'ComfyUI/config.json')
+    if isinstance(old,dict) and isinstance(old.get('basePath'),str):
+        base=Path(old['basePath']);add(models,base/'models')
+        if base.is_dir() and not is_transfer_path(base):evidence.append(base)
+    for folder in (roaming/'Comfy Desktop',roaming/'comfyui-desktop-2'):
+        records=read(folder/'installations.json')
+        if isinstance(records,dict):records=records.get('installations',[])
+        if isinstance(records,list):
+            for rec in records[:80]:
+                if not isinstance(rec,dict) or rec.get('sourceId')=='remote':continue
+                value=rec.get('installPath') or rec.get('installDir')
+                if isinstance(value,str):
+                    p=Path(value);add(roots,p)
+                    if p.is_dir() and not is_transfer_path(p):evidence.append(p)
+    for parent in (local/'Programs/ComfyUI',local/'Programs/comfyui-electron',local/'Programs/Comfy Desktop'):
+        for p in (parent/'resources/ComfyUI',parent/'ComfyUI'):
+            if (p/'main.py').is_file():add(roots,p);evidence.append(p)
+        if any((parent/name).is_file() for name in ('ComfyUI.exe','Comfy Desktop.exe')):evidence.append(parent)
+    for parent in (local/'Comfy-Desktop/ComfyUI-Installs',home/'ComfyUI-Installs'):
+        try:
+            for p in list(parent.iterdir())[:40]:
+                if p.is_dir():add(roots,p)
+        except OSError:pass
+    for p in (local/'Comfy-Desktop/ComfyUI-Shared/models',home/'ComfyUI-Shared/models'):
+        add(models,p)
+    for p in roots:
+        if any((q/'main.py').is_file() for q in (p,p/'ComfyUI')):evidence.append(p)
+    return {'found':bool(evidence),'roots':roots,'model_roots':models,'path':str(evidence[0]) if evidence else ''}
+
+def is_desktop_root(root,info):
+    if not root:return False
+    try:
+        root=Path(root).resolve()
+        return any(root==p.resolve() or root==(p/'ComfyUI').resolve() for p in info['roots'])
+    except (OSError,RuntimeError):return False
 
 def _valid_root(path):
     return not is_transfer_path(path) and not is_transfer_path(path/'models') and path.is_dir() and (path/'main.py').is_file() and (path/'models').is_dir()
@@ -25,12 +104,13 @@ def _root_variants(candidate):
             return []
         path=path.parent
     return [path,path/'ComfyUI',path/'comfyui',path/'ComfyUI_windows_portable'/'ComfyUI',
-            path/'ComfyUI_windows_portable',path/'app'/'ComfyUI']
+            path/'ComfyUI_windows_portable',path/'app'/'ComfyUI',path/'resources'/'ComfyUI']
 
 def discover(hint=''):
     home=Path.home()
     candidates=[]
     if hint:candidates.append(Path(hint).expanduser())
+    candidates.extend(desktop_info()['roots'])
     for name in ('ComfyUI','comfyui','Documents/ComfyUI','Downloads/ComfyUI',
                  'AI/ComfyUI','AI/ComfyUI_NVIDIA','AI/ComfyUI_windows_portable',
                  'Applications/ComfyUI','Documents/AI/ComfyUI'):
@@ -134,35 +214,49 @@ def shared_model_config(path):
 class ComfyManager:
     def __init__(self):
         self.lock=threading.RLock();self.process=None;self.note='';self.launched_at=None
-    def status(self,hint=''):
+    def status(self,hint='',port=0):
         with self.lock:
             running=self.process is not None and self.process.poll() is None
             note=self.note
         root=discover(hint)
-        if self.process is not None and self.process.poll() is not None and not reachable():
-            note='ComfyUI wurde beendet. Bitte Startlog pruefen: '+str(CONFIG_DIR/'comfy-start.log')
-        return {'reachable':reachable(),'found':bool(root),'path':str(root) if root else '',
-                'managed_running':running,'detail':note or ('ComfyUI reagiert' if reachable() else 'ComfyUI noch nicht gestartet')}
-    def start(self,hint='', shared_models=''):
+        desktop=desktop_info()
+        endpoint=resolve_endpoint(port)
+        mode='desktop' if desktop['found'] and (not hint or not root or is_desktop_root(root,desktop)) else 'portable_or_manual' if root else 'external' if endpoint['reachable'] else 'unknown'
+        if endpoint['ambiguous']:note='Zwei lokale ComfyUI-Server antworten. Bitte den gewünschten Port speichern.'
+        elif endpoint['reachable']:note='ComfyUI antwortet auf '+endpoint['url']
+        elif mode=='desktop':note='Comfy Desktop erkannt. Lokale Installation in Comfy Desktop öffnen und Launch wählen.'
+        elif self.process is not None and self.process.poll() is not None:note='ComfyUI beendet. Startlog: '+str(CONFIG_DIR/'comfy-start.log')
+        return {**endpoint,'found':bool(root or desktop['found'] or endpoint['reachable']),'path':str(root) if root else desktop['path'],
+                'mode':mode,'model_roots':[str(p) for p in desktop['model_roots']],'managed_running':running,
+                'detail':note or 'ComfyUI noch nicht gestartet'}
+    def start(self,hint='', shared_models='',port=0):
         with self.lock:
-            if reachable():self.note='Vorhandener ComfyUI-Dienst ist erreichbar';return self.status(hint)
+            stat=self.status(hint,port)
+            if stat['reachable'] or stat['ambiguous']:return stat
+            # Also check default endpoints before starting a manually configured server.
+            other=resolve_endpoint()
+            if other['reachable'] or other['ambiguous']:
+                self.note='Anderer ComfyUI-Server bereits aktiv. Bitte dessen Port verwenden.'
+                return {**stat,'detail':self.note}
+            if stat['mode']=='desktop':
+                return stat  # Desktop owns its environment; never launch bundled main.py separately.
             root=discover(hint)
             if not root:
                 self.note='ComfyUI-Ordner nicht gefunden. Installationslink öffnen oder ComfyUI-Pfad angeben.'
-                return self.status(hint)
+                return self.status(hint,port)
             if self.process is not None and self.process.poll() is None:
-                return self.status(hint)
+                return self.status(hint,port)
             py=choose_python(root)
             portable=Path(py).parent.name.lower() in ('python_embeded','python_embedded')
             args=[py]
             if portable:args+=['-s']
             args+=[str(root/'main.py')]
             if portable:args+=['--windows-standalone-build']
-            args+=['--listen','127.0.0.1','--port','8188']
+            args+=['--listen','127.0.0.1','--port',str(valid_port(port) or 8188)]
             if shared_models:
                 try: args.extend(['--extra-model-paths-config',str(shared_model_config(shared_models))])
                 except ValueError as ex:
-                    self.note=str(ex);return self.status(hint)
+                    self.note=str(ex);return self.status(hint,port)
             log_path=CONFIG_DIR/'comfy-start.log'
             log_path.parent.mkdir(parents=True,exist_ok=True)
             try:
@@ -176,7 +270,7 @@ class ComfyManager:
                 self.note='ComfyUI-Start angefordert; Ladezeit moeglich. Log: '+str(log_path)
             except (OSError,ValueError) as ex:
                 self.note='ComfyUI konnte nicht gestartet werden: '+str(ex)[:240]
-            return self.status(hint)
+            return self.status(hint,port)
     def close(self):
         # Do not terminate ComfyUI on app close: users may work on it outside RenderFarm.
         pass

@@ -116,7 +116,7 @@ def write_presence(shared,station,name,role,worker_running=False,busy=None,comfy
     d={'station':station,'name':_safe_label(name,40),'role':role,'worker_running':bool(worker_running),
        'busy':busy if isinstance(busy,str) and re.fullmatch('[a-f0-9]{32}',busy) else None,
        'comfy_ready':bool(comfy_ready),'ready_note':str(readiness_note or '')[:240],
-       'app_version':'0.9.9-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
+       'app_version':'0.9.10-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
     atomic_json(root/'members'/(station+'.json'),d)
     return d
 

@@ -5,29 +5,8 @@ name: "RenderFarm Studio | Windows + Linux + Source Preview"
 #
 # Die vollstaendige Hauptanwendung muss vorher ins Repository;
 # nur die drei getesteten Build-Artefakte duerfen angeboten werden.
+# Legacy release-guard preview: manual only during Windows development.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "packaging/**"
-      - "app/**"
-      - "studio/**"
-      - "renderfarm/**"
-      - "ui/**"
-      - "src/**"
-      - "installer/**"
-      - "tests/**"
-  pull_request:
-    paths:
-      - "packaging/**"
-      - "app/**"
-      - "studio/**"
-      - "renderfarm/**"
-      - "ui/**"
-      - "src/**"
-      - "installer/**"
-      - "tests/**"
   workflow_dispatch:
 
 permissions:

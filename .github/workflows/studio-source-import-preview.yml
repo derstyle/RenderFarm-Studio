@@ -1,4 +1,4 @@
-name: RenderFarm Studio | Windows + Linux + Source
+name: RenderFarm Studio | Windows + Source
 on:
   push:
     branches: [main]
@@ -6,6 +6,11 @@ on:
       - .github/workflows/studio-source-import-preview.yml
       - studio/**
   workflow_dispatch:
+    inputs:
+      build_linux:
+        description: Optional Linux test package (paused by default)
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
@@ -61,6 +66,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   linux:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_linux == true
     needs: prepare
     runs-on: ubuntu-latest
     steps:

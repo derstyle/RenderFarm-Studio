@@ -1,4 +1,4 @@
-"""RenderFarm Studio Unified 0.9.6: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.7: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
@@ -9,7 +9,8 @@ from hardware import detect,recommendations
 from worker import Worker,preflight
 from comfy_service import ComfyManager,discover,shared_models_dir,diagnostic,suggested_shared_model_dirs
 from model_hub import DownloadManager,catalog_public
-from desktop_dialog import pick_folder
+from model_library import ModelLibrary
+from desktop_dialog import pick_folder,pick_model_file
 from storage import PROVIDERS,ARCHIVE_TYPES,archive_target,test_farm,export_video,capacity
 from farm_setup import inspect_base,prepare_base,farm_key
 from farm_social import create_farm,join_farm,profile,leave_farm,list_members,list_messages,send_message,write_presence,save_farm_profile
@@ -68,6 +69,7 @@ C_LOCK=threading.RLock()
 WORKER=Worker(lambda:CONFIG.copy())
 COMFY_MANAGER=ComfyManager()
 DOWNLOAD_MANAGER=DownloadManager()
+MODEL_LIBRARY=ModelLibrary(CFG.parent/'model_library')
 SESSIONS=Sessions(CFG.parent)
 # Hardware is inventory, not a heartbeat.  Detect once per app process;
 # `/api/hardware?refresh=1` is the user-triggered refresh endpoint.
@@ -208,6 +210,7 @@ def graceful_shutdown():
     """Never stop a live render; pause idle workers, remove presence, close HTTP server."""
     with SHUTDOWN_LOCK:
         if SHUTTING_DOWN.is_set():return False,'RenderFarm wird bereits beendet'
+        if MODEL_LIBRARY.busy:return False,'Modellimport läuft. Bitte erst abschließen.'
         if WORKER.active_job:return False,'Ein Renderjob laeuft. Bitte erst fertigstellen oder sicher abbrechen.'
         WORKER.close()
         if WORKER.thread and WORKER.thread.is_alive():WORKER.thread.join(timeout=4)
@@ -251,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.6-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.7-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             return respond(self,200,{'signed_in':bool(user),'user':user,'options':{
@@ -304,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
                 'chat':list_messages(root,limit=40),'server_time':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()})
         if path=='/api/state':
             root=CONFIG['shared_root']
-            h=cached_hardware();data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':list_members(root),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.6-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path','')),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h=cached_hardware();data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':list_members(root),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.7-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path','')),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -331,6 +334,7 @@ class Handler(BaseHTTPRequestHandler):
                 while chunk:=f.read(1024*1024):self.wfile.write(chunk)
             return
         if path=='/api/storage-providers':return respond(self,200,{'providers':PROVIDERS,'archive_root':CONFIG.get('archive_root',''),'archive_type':CONFIG.get('archive_type','local'),'farm_capacity':capacity(CONFIG.get('shared_root',''))})
+        if path=='/api/model-library':return respond(self,200,MODEL_LIBRARY.public())
         if path=='/api/model-catalog':return respond(self,200,{'catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'download':DOWNLOAD_MANAGER.status()})
         if path=='/api/hardware':
             if 'refresh=1' in urlparse(self.path).query:LAST_HARDWARE.update(value=None)
@@ -569,6 +573,21 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/project/delete':
                 if CONFIG.get('role') not in ('sender','solo'):raise ValueError('Nur Sender oder Solo koennen Projektarchive entfernen')
                 return respond(self,200,delete_project(CONFIG.get('shared_root',''),str(payload.get('id',''))))
+            if path=='/api/pick-model-file':return respond(self,200,pick_model_file())
+            if path=='/api/model-library':
+                action=payload.get('action')
+                if action=='add':
+                    MODEL_LIBRARY.add(str(payload.get('path','')),payload.get('title',''),payload.get('category','other'),payload.get('kind','other'),payload.get('base_model',''),payload.get('license',''),payload.get('source_url',''),payload.get('description',''),payload.get('managed') is True,payload.get('ack') is True)
+                    return respond(self,200,{'ok':True,'note':'Modell registriert. Noch kein getesteter Renderadapter.'})
+                if action in ('remove','restore','purge','unregister'):
+                    if action!='unregister':
+                        if WORKER.running() or WORKER.active_job:raise ValueError('Renderstation vor Änderung eigener Modellkopien pausieren')
+                        status=COMFY_MANAGER.status(CONFIG.get('comfy_path',''))
+                        if status.get('reachable') or status.get('managed_running'):raise ValueError('ComfyUI zuerst bewusst beenden. Kein fremder Prozess wird gestoppt.')
+                        if DOWNLOAD_MANAGER.thread is not None and DOWNLOAD_MANAGER.thread.is_alive():raise ValueError('Modelldownload zuerst abschließen')
+                    note=MODEL_LIBRARY.change(str(payload.get('id','')),action,payload.get('confirmed') is True)
+                    return respond(self,200,{'ok':True,'note':note})
+                raise ValueError('Unbekannte Modellaktion')
             if path=='/api/model-target':
                 if CONFIG.get('role') not in ('worker','solo'):raise ValueError('Modellziel nur auf Renderstation konfigurieren')
                 if DOWNLOAD_MANAGER.thread is not None and DOWNLOAD_MANAGER.thread.is_alive():raise ValueError('Laufenden Modelldownload erst beenden')
@@ -635,7 +654,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.6 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.7 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     if not args.no_browser:threading.Timer(0.7,lambda:open_renderfarm(url)).start()
     try:server.serve_forever(poll_interval=.5)

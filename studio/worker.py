@@ -161,7 +161,7 @@ class Worker:
                 station=cfg['station_id']
                 atomic_json(root/'stations'/(station+'.json'),{
                     'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.3-unified','last_seen':utc(),
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.7-unified','last_seen':utc(),
                     'online':True,'busy':self.active_job,'profiles':['wan21_gguf','wan22_5b']})
             except (OSError,ValueError,TypeError) as exc:self.last_error=str(exc)
             time.sleep(12)
@@ -171,7 +171,7 @@ class Worker:
             try:
                 root=ensure(shared)
                 atomic_json(root/'stations'/(station+'.json'),{'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.3-unified','last_seen':utc(),'online':True,'busy':self.active_job,
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.7-unified','last_seen':utc(),'online':True,'busy':self.active_job,
                     'profiles':['wan21_gguf','wan22_5b']})
                 for job in list_jobs(shared):
                     if self.stop.is_set():break
@@ -198,10 +198,7 @@ class Worker:
                             else:
                                 note='Video: '+outcome['output']
                                 if outcome.get('late_cancel'):note+=' · Storno zu spät: Render wurde beendet'
-                                update(100,note,'CANCELLED' if outcome.get('late_cancel') else 'DONE')
-                                latest=load_job_state(folder)
-                                latest['output']=outcome['output']
-                                atomic_json(folder/'state.json',latest)
+                                update(100,note,'CANCELLED' if outcome.get('late_cancel') else 'DONE',output=outcome['output'])
                         else:raise ValueError('Unbekannter Jobtyp')
                     except Exception as exc:update(0,str(exc)[:400],'ERROR')
                     finally:self.active_job=None

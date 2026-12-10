@@ -22,7 +22,7 @@ if errorlevel 1 (
  pause
  exit /b 1
 )
-echo RenderFarm Studio 0.9.6 - Geordnetes Update, ein Installationsordner
+echo RenderFarm Studio 0.9.7 - Geordnetes Update, ein Installationsordner
 echo Keine allgemeine PowerShell-Prozesssuche und kein taskkill.
 %PY_CMD% service_manager.py update
 if errorlevel 1 (
@@ -49,5 +49,5 @@ if not exist "%RF_SHORTCUT%" (
  exit /b 1
 )
 echo Bitte RenderFarm Studio bewusst ueber das Startmenue starten.
-echo Update installiert. Neue Version: 0.9.6. Studio kann in der App mit Beenden beendet werden.
+echo Update installiert. Neue Version: 0.9.7. Studio kann in der App mit Beenden beendet werden.
 endlocal

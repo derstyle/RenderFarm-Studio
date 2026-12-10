@@ -46,7 +46,7 @@ def _release(pointer):
         _invoke(pointer, 2, [])
 
 
-def choose_folder(initial=None):
+def choose_folder(initial=None, file_mode=False):
     """Select an existing filesystem directory via IFileOpenDialog/FOS_PICKFOLDERS.
 
     Return None on Cancel; raise OSError only on a genuine failure. This runs
@@ -76,8 +76,8 @@ def choose_folder(initial=None):
                                    ctypes.byref(iid), ctypes.byref(dlg)), 'CoCreateInstance FileOpenDialog')
         opts = ctypes.c_uint32()
         _ok(_invoke(dlg, 10, [ctypes.POINTER(ctypes.c_uint32)], ctypes.byref(opts)), 'GetOptions')
-        _ok(_invoke(dlg, 9, [ctypes.c_uint32], opts.value | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM), 'SetOptions')
-        _ok(_invoke(dlg, 17, [ctypes.c_wchar_p], 'RenderFarm Studio – Ordner auswählen'), 'SetTitle')
+        _ok(_invoke(dlg, 9, [ctypes.c_uint32], opts.value | FOS_FORCEFILESYSTEM | (0 if file_mode else FOS_PICKFOLDERS)), 'SetOptions')
+        _ok(_invoke(dlg, 17, [ctypes.c_wchar_p], ('RenderFarm Studio – Safetensors auswählen' if file_mode else 'RenderFarm Studio – Ordner auswählen')), 'SetTitle')
 
         # An initial *existing* folder (including UNC paths) is optional.
         if initial:
@@ -112,7 +112,7 @@ def choose_folder(initial=None):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     try:
-        path = choose_folder(argv[0] if argv else str(Path.home()))
+        path = choose_folder(argv[0] if argv else str(Path.home()), '--model-file' in argv[1:])
         if not path:
             return 1
         print(path, flush=True)

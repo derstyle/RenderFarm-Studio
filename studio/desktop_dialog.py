@@ -64,3 +64,24 @@ def pick_folder(initial=None):
     if p.returncode in (0,1):
         return {'path':'','cancelled':True}
     return {'path':'','cancelled':False,'error':'Explorer-Ordnerauswahl fehlgeschlagen: '+(p.stderr.strip()[:180] or 'Bitte Ordnerpfad manuell einfügen.')}
+
+def pick_model_file():
+    """Explicit local dialog; returns a path, never uploads weights through the browser."""
+    home=Path.home()
+    system=platform.system()
+    if system=='Windows':
+        args=[sys.executable,str(Path(__file__).with_name('windows_explorer_picker.py')),str(home),'--model-file']
+    elif system=='Linux' and shutil.which('zenity'):
+        args=['zenity','--file-selection','--title=Safetensors auswählen','--file-filter=Safetensors | *.safetensors']
+    else:
+        script="import tkinter as tk; from tkinter import filedialog; r=tk.Tk(); r.withdraw(); r.attributes('-topmost',True); p=filedialog.askopenfilename(parent=r,filetypes=[('Safetensors','*.safetensors')]); print(p); r.destroy()"
+        args=[sys.executable,'-c',script]
+    try:
+        p=subprocess.run(args,env={**os.environ,'PYTHONIOENCODING':'utf-8'},stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',timeout=120,check=False,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0) if system=='Windows' else 0)
+    except (OSError,subprocess.TimeoutExpired):return {'path':'','error':'Dateiauswahl nicht verfügbar. Pfad manuell eingeben.'}
+    if p.returncode==0 and p.stdout.strip():
+        result=Path(p.stdout.strip().splitlines()[-1])
+        if result.is_file() and result.suffix.lower()=='.safetensors':return {'path':str(result)}
+        return {'path':'','error':'Bitte eine vorhandene Safetensors-Datei auswählen.'}
+    if p.returncode in (0,1):return {'path':'','cancelled':True}
+    return {'path':'','error':'Dateiauswahl fehlgeschlagen. Pfad manuell eingeben.'}

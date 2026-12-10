@@ -8,7 +8,9 @@ from model_hub import CATALOG,REGISTRY,catalog_public,allowed_host,DownloadManag
 class NewFeatures(unittest.TestCase):
     def test_catalog_distinct_categories(self):
         cats={x['category'] for x in CATALOG}
-        self.assertTrue({'video','adult','paid','image'}<=cats)
+        self.assertTrue({'video','voice','assistant','paid','image'}<=cats)
+        self.assertTrue(any(x.get('open_weights') for x in CATALOG))
+        self.assertNotIn('adult',cats)  # Content classification is not a technical model category.
         self.assertEqual(REGISTRY['wan22_5b']['render_profile'],'wan22_5b')
         self.assertIsNone(REGISTRY['wan22_i2v_14b']['render_profile'])
     def test_source_allowlist_and_https(self):

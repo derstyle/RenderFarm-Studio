@@ -183,7 +183,7 @@ def cached_model_inventory(cfg):
         root=discover(cfg.get('comfy_path',''))
         desk=desktop_info()
         data=farm_model_inventory(root,cfg.get('shared_models_root'),cfg.get('model_download_root'),desk['model_roots'],MODEL_LIBRARY.public()['models'])
-        cache.update(key=key,at=time.monotonic(),data=data,checked_at=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()))
+        cache.update(key=key,at=time.monotonic(),data=data,checked_at=time.strftime('%Y-%m-%dT%H:%M:%S+00:00',time.gmtime()))
     return cache['data']
 
 FARM_LOCAL_KEYS=('archive_root','archive_type','shared_models_root','model_download_root')

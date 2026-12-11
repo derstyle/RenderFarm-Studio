@@ -115,7 +115,7 @@ def _save_inventory_history(root,doc):
     if inventory is None:return
     checked=doc.get('inventory_checked_at') or doc.get('last_seen')
     if not isinstance(checked,str):return
-    try:dt.datetime.fromisoformat(checked)
+    try:dt.datetime.fromisoformat(checked.replace('Z','+00:00'))
     except ValueError:return
     path=_inventory_history_path(root,station)
     old=load_json(path,{})
@@ -134,7 +134,8 @@ def leave_farm(shared,station):
         path=root/'members'/(station+'.json')
         data=load_json(path,{})
         if isinstance(data,dict) and data.get('station')==station:
-            _save_inventory_history(root,data)
+            try:_save_inventory_history(root,data)
+            except (OSError,ValueError,TypeError):pass
             path.unlink(missing_ok=True)
     except (OSError,ValueError):pass
 

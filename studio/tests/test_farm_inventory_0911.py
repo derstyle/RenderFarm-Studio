@@ -18,6 +18,10 @@ class FarmInventory0911(unittest.TestCase):
             farm=p/'farm';farm.mkdir();ensure(str(farm))
             write_presence(str(farm),'rfstation','Sani','worker',model_inventory=data)
             self.assertEqual(list_members(str(farm))[0]['model_inventory']['files'][0]['name'],'sdxl.safetensors')
+    def test_registered_model_inventory(self):
+        data=farm_model_inventory(own=[{'status':'available','title':'Example','kind':'checkpoints','managed':True,'bytes':42}])
+        self.assertEqual(data['files'][0]['bytes'],42)
+        self.assertEqual(data['files'][0]['evidence'],'registered')
     def test_reject_path_from_member(self):
         rows={'files':[{'name':'../secret.safetensors','location':'local','kind':'checkpoints'}]}
         self.assertEqual(clean_farm_inventory(rows)['files'],[])

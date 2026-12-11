@@ -213,10 +213,10 @@ def farm_model_inventory(root=None, shared=None, target=None, desktop_roots=(), 
                             seen.add(key);rows.append({'name':p.name[:180],'kind':kind,'location':location,'bytes':n,'evidence':'file'})
                         if len(rows)>=160:break
                 except (OSError,ValueError):continue
-    for m in own[:80]:
+    for m in (own if isinstance(own,(list,tuple)) else [])[:80]:
         if m.get('status')!='available' or len(rows)>=160:continue
         rows.append({'name':str(m.get('title') or 'Eigenes Modell')[:180],'kind':str(m.get('kind') or 'other')[:40],
-                     'location':'local' if m.get('managed') else 'external','bytes':m.get('size_bytes',0),'evidence':'registered'})
+                     'location':'local' if m.get('managed') else 'external','bytes':m.get('bytes',0),'evidence':'registered'})
     packages=[]
     for m in CATALOG:
         files=m['files']

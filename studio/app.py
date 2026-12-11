@@ -182,7 +182,7 @@ def cached_model_inventory(cfg):
     if cache['key']!=key or time.monotonic()-cache['at']>=45:
         root=discover(cfg.get('comfy_path',''))
         desk=desktop_info()
-        data=farm_model_inventory(root,cfg.get('shared_models_root'),cfg.get('model_download_root'),desk['model_roots'],MODEL_LIBRARY.public())
+        data=farm_model_inventory(root,cfg.get('shared_models_root'),cfg.get('model_download_root'),desk['model_roots'],MODEL_LIBRARY.public()['models'])
         cache.update(key=key,at=time.monotonic(),data=data)
     return cache['data']
 

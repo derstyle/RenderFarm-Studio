@@ -1,9 +1,5 @@
 name: RenderFarm Studio | Archive verified test releases
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/archive-main-versions.yml
   workflow_dispatch:
     inputs:
       version:
@@ -80,7 +76,8 @@ jobs:
             if gh release view "$tag" --json tagName > /dev/null 2>&1; then
               echo "Release already exists; refusing to overwrite $tag"
               gh release download "$tag" --dir "$dir/existing"
-              diff -qr "$dir/assets" "$dir/existing"
+              (cd "$dir/existing" && sha256sum --check SHA256SUMS.txt)
+              for zip in "$dir/assets/"*.zip; do cmp "$zip" "$dir/existing/$(basename "$zip")"; done
               test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
               return
             fi
@@ -96,10 +93,4 @@ jobs:
             test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
             echo "Archived $tag at $sha"
           }
-          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
-            archive "$REQUEST_VERSION" "$REQUEST_RUN"
-          else
-            archive 0.9.10 48609268622
-            archive 0.9.9 48536226896
-            archive 0.9.7 48532003804
-          fi
+          archive "$REQUEST_VERSION" "$REQUEST_RUN"

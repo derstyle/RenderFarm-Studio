@@ -176,3 +176,75 @@ class DownloadManager:
             self.update(state='done',progress=100,detail='Modellpaket geladen. ComfyUI ggf. neu starten und Modellprüfung ausführen.')
         except InterruptedError as e:self.update(state='cancelled',detail=str(e))
         except Exception as e:self.update(state='error',detail=str(e)[:450])
+
+
+# Farm inventory: read-only, bounded and intentionally does not publish paths.
+def farm_model_inventory(root=None, shared=None, target=None, desktop_roots=(), own=()):
+    from itertools import islice
+    from farm_core import is_transfer_path
+    roots=[]
+    for value,location in [(Path(root)/'models' if root else None,'local'),
+                           (shared,'shared'),(target,'external')]+[(p,'local') for p in desktop_roots]:
+        if not value or is_transfer_path(value):continue
+        try:
+            p=Path(value).expanduser().resolve()
+            if (p/'models').is_dir() and not (p/'checkpoints').is_dir():p=p/'models'
+            if p.is_dir() and all(p!=x[0] for x in roots):roots.append((p,location))
+        except (OSError,ValueError,RuntimeError):continue
+    rows=[];seen=set()
+    kinds=('checkpoints','diffusion_models','unet','loras','vae','text_encoders','clip','controlnet','audio_encoders','upscale_models')
+    for base,location in roots[:8]:
+        budget=400
+        for kind in kinds:
+            pending=[(base/kind,0)]
+            while pending and budget>0 and len(rows)<160:
+                folder,depth=pending.pop()
+                try:
+                    if folder.is_symlink() or not folder.is_dir():continue
+                    for p in islice(folder.iterdir(),budget):
+                        budget-=1
+                        if p.is_symlink():continue
+                        if depth<2 and p.is_dir():pending.append((p,depth+1));continue
+                        if p.suffix.lower() not in ('.safetensors','.gguf','.ckpt','.pt','.pth','.bin') or not p.is_file():continue
+                        n=p.stat().st_size
+                        if n<=0:continue
+                        key=(p.name.casefold(),kind,location,n)
+                        if key not in seen:
+                            seen.add(key);rows.append({'name':p.name[:180],'kind':kind,'location':location,'bytes':n,'evidence':'file'})
+                        if len(rows)>=160:break
+                except (OSError,ValueError):continue
+    for m in own[:80]:
+        if m.get('status')!='available' or len(rows)>=160:continue
+        rows.append({'name':str(m.get('title') or 'Eigenes Modell')[:180],'kind':str(m.get('kind') or 'other')[:40],
+                     'location':'local' if m.get('managed') else 'external','bytes':m.get('size_bytes',0),'evidence':'registered'})
+    packages=[]
+    for m in CATALOG:
+        files=m['files']
+        if not files:continue
+        locations=set();ok=True
+        for f in files:
+            hits=[]
+            for base,location in roots:
+                try:
+                    p=base/f['kind']/f['name']
+                    if p.is_file() and p.stat().st_size>1024*1024:hits.append(location)
+                except OSError:pass
+            if not hits:ok=False;break
+            locations.update(hits)
+        if ok:packages.append({'id':m['id'],'locations':sorted(locations)})
+    return {'files':rows,'packages':packages,'limited':len(rows)>=160}
+
+def clean_farm_inventory(data):
+    # NAS presence is untrusted metadata. Never use these values as filesystem paths or commands.
+    if not isinstance(data,dict):return None
+    files=[];packages=[]
+    for row in (data.get('files') if isinstance(data.get('files'),list) else [])[:160]:
+        if not isinstance(row,dict):continue
+        name=row.get('name');location=row.get('location');kind=row.get('kind');size=row.get('bytes')
+        if not isinstance(name,str) or not name or '/' in name or chr(92) in name or location not in ('local','shared','external'):continue
+        files.append({'name':name[:180],'kind':str(kind)[:40],'location':location,'bytes':size if type(size) is int and 0<=size<10**13 else 0,'evidence':'registered' if row.get('evidence')=='registered' else 'file'})
+    for row in (data.get('packages') if isinstance(data.get('packages'),list) else [])[:80]:
+        if isinstance(row,dict) and isinstance(row.get('id'),str) and row['id'] in REGISTRY and isinstance(row.get('locations'),list):
+            locations=[x for x in ('local','shared','external') if x in row['locations']]
+            if locations:packages.append({'id':row['id'],'locations':locations})
+    return {'files':files,'packages':packages,'limited':data.get('limited') is True}

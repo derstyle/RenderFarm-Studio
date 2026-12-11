@@ -109,14 +109,15 @@ def leave_farm(shared,station):
     except (OSError,ValueError):pass
 
 
-def write_presence(shared,station,name,role,worker_running=False,busy=None,comfy_ready=False,readiness_note=''):
+def write_presence(shared,station,name,role,worker_running=False,busy=None,comfy_ready=False,readiness_note='',model_inventory=None):
     if not STATION_RE.fullmatch(str(station)):raise ValueError('Station-ID ungültig')
     if role not in ('sender','worker','solo'):raise ValueError('Rolle ungültig')
     root=existing_root(shared)
     d={'station':station,'name':_safe_label(name,40),'role':role,'worker_running':bool(worker_running),
        'busy':busy if isinstance(busy,str) and re.fullmatch('[a-f0-9]{32}',busy) else None,
        'comfy_ready':bool(comfy_ready),'ready_note':str(readiness_note or '')[:240],
-       'app_version':'0.9.10-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
+       'app_version':'0.9.11-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
+    if model_inventory is not None:d['model_inventory']=model_inventory
     atomic_json(root/'members'/(station+'.json'),d)
     return d
 
@@ -125,6 +126,7 @@ def list_members(shared,limit=100):
     if not shared:return []
     try:root=existing_root(shared)
     except (OSError,ValueError):return []
+    from model_hub import clean_farm_inventory
     out=[]
     now=dt.datetime.now(dt.timezone.utc)
     for f in list((root/'members').glob('*.json'))[:limit*2]:
@@ -145,7 +147,7 @@ def list_members(shared,limit=100):
         else:state='ONLINE_NOT_READY'
         out.append({'station':data.get('station'),'name':data.get('name','Station'), 'role':role,
                     'status':state,'last_seen':data.get('last_seen'),'ready_note':data.get('ready_note',''),
-                    'busy':data.get('busy'),'app_version':data.get('app_version',''), 'compatible':compatible})
+                    'busy':data.get('busy'),'app_version':data.get('app_version',''), 'compatible':compatible,'model_inventory':clean_farm_inventory(data.get('model_inventory')) if online and compatible else None})
     return sorted(out,key=lambda x:(x['status']=='OFFLINE',x['name'].lower()))[:limit]
 
 

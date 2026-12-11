@@ -1,4 +1,4 @@
-"""RenderFarm Studio Unified 0.9.10: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.11: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
@@ -7,8 +7,8 @@ from desktop_browser import open_renderfarm
 from farm_core import load_json,atomic_json,list_jobs,list_nodes,create_job,cancel,remove_finished_job,retry_pending_cleanup,ensure,is_transfer_path,reject_transfer_path,valid_result_name
 from hardware import detect,recommendations
 from worker import Worker,preflight
-from comfy_service import ComfyManager,discover,shared_models_dir,diagnostic,suggested_shared_model_dirs,valid_port
-from model_hub import DownloadManager,catalog_public
+from comfy_service import ComfyManager,discover,shared_models_dir,diagnostic,suggested_shared_model_dirs,valid_port,desktop_info
+from model_hub import DownloadManager,catalog_public,farm_model_inventory
 from model_library import ModelLibrary
 from model_requirements import inventory,assess
 from desktop_dialog import pick_folder,pick_model_file
@@ -26,7 +26,7 @@ OLD_CFG=Path.home()/'.renderfarm_studio_unified_alpha07'/'config.json'
 OLDER_CFG=Path.home()/'.renderfarm_studio_unified_alpha06'/'config.json'
 SUPPORT_URL='https://buymeacoffee.com/dampfradlabs'
 PROJECT_URL='https://github.com/derstyle/RenderFarm-Studio'
-DEFAULT={'role':None,'shared_root':'','station_id':'rf'+uuid.uuid4().hex[:12], 'station_name':'Renderstation','onboarded':False,'model_policy':'manual','comfy_path':'','comfy_port':0,'comfy_autostart':False,'archive_root':'','archive_type':'local','shared_models_root':'','model_download_root':'','known_farms':[],'farm_preferences':{}}
+DEFAULT={'role':None,'shared_root':'','station_id':'rf'+uuid.uuid4().hex[:12], 'station_name':'Renderstation','onboarded':False,'model_policy':'manual','comfy_path':'','comfy_port':0,'comfy_autostart':False,'archive_root':'','archive_type':'local','shared_models_root':'','model_download_root':'','known_farms':[],'farm_history':{},'farm_preferences':{}}
 
 def load_cfg():
     data=load_json(CFG,None)
@@ -39,6 +39,7 @@ def load_cfg():
     data['comfy_autostart']=False
     try:data['comfy_port']=valid_port(data.get('comfy_port'))
     except ValueError:data['comfy_port']=0
+    if not isinstance(data.get('farm_history'),dict):data['farm_history']={}
     if not isinstance(data.get('farm_preferences'),dict):data['farm_preferences']={}
     # Never reconnect to the external transfer folder after an update.
     if is_transfer_path(data.get('shared_root')):
@@ -54,8 +55,8 @@ def load_cfg():
         key=farm_key(data['shared_root'])
         if key not in data['farm_preferences']:
             data['farm_preferences'][key]={k:data.get(k,'') for k in ('archive_root','archive_type','shared_models_root','model_download_root')}
-    if data.get('shared_root') and not data.get('known_farms'):
-        data['known_farms']=[data['shared_root']]
+    if data.get('shared_root'):
+        data['known_farms']=[data['shared_root']]+[p for p in data['known_farms'] if farm_key(p)!=farm_key(data['shared_root'])]
     return data
 CONFIG=load_cfg()
 # Read-only discovery, never overwrite a user-selected path.
@@ -78,6 +79,7 @@ SESSIONS=Sessions(CFG.parent)
 # `/api/hardware?refresh=1` is the user-triggered refresh endpoint.
 LAST_HARDWARE={'value':None}
 LAST_PREFLIGHT={'checked_at':0,'profiles':{}}
+MODEL_INVENTORY_CACHE={'key':None,'at':0,'data':None}
 SHUTDOWN_LOCK=threading.RLock()
 SHUTTING_DOWN=threading.Event()
 SERVICE_INFO={}
@@ -143,16 +145,46 @@ def safe_farm_profile(root):
     except (OSError,ValueError):return None
 
 def known_farms_public(cfg):
-    out=[]
+    out=[];seen=set()
     for folder in cfg.get('known_farms',[])[:25]:
         if not isinstance(folder,str):continue
+        key=farm_key(folder)
+        if key in seen:continue
+        seen.add(key)
         data=safe_farm_profile(folder)
-        out.append({'path':folder,'reachable':data is not None,'profile':data})
+        meta=cfg.get('farm_history',{}).get(key,{})
+        if not isinstance(meta,dict):meta={}
+        out.append({'path':folder,'reachable':data is not None,'profile':data,
+                    'last_visited':meta.get('last_visited',''),'name':meta.get('name','')})
     return out
 
 def remember_farm(folder):
-    paths=[p for p in CONFIG.get('known_farms',[]) if isinstance(p,str) and p!=folder]
+    key=farm_key(folder)
+    paths=[p for p in CONFIG.get('known_farms',[]) if isinstance(p,str) and farm_key(p)!=key]
     CONFIG['known_farms']=([folder]+paths)[:25]
+    history=CONFIG.setdefault('farm_history',{})
+    data=safe_farm_profile(folder) or {}
+    history[key]={'last_visited':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'name':data.get('name') or Path(folder).name}
+    keep={farm_key(p) for p in CONFIG['known_farms']}
+    CONFIG['farm_history']={k:v for k,v in history.items() if k in keep}
+
+def sync_identity(user):
+    if not user:return
+    name=str(user.get('name') or 'Mitglied').strip()[:40]
+    if name and CONFIG.get('station_name')!=name:
+        with C_LOCK:
+            CONFIG['station_name']=name
+            atomic_json(CFG,CONFIG)
+
+def cached_model_inventory(cfg):
+    key=tuple(cfg.get(k,'') for k in ('shared_root','comfy_path','shared_models_root','model_download_root','role'))
+    cache=MODEL_INVENTORY_CACHE
+    if cache['key']!=key or time.monotonic()-cache['at']>=45:
+        root=discover(cfg.get('comfy_path',''))
+        desk=desktop_info()
+        data=farm_model_inventory(root,cfg.get('shared_models_root'),cfg.get('model_download_root'),desk['model_roots'],MODEL_LIBRARY.public())
+        cache.update(key=key,at=time.monotonic(),data=data)
+    return cache['data']
 
 FARM_LOCAL_KEYS=('archive_root','archive_type','shared_models_root','model_download_root')
 def keep_farm_preferences():
@@ -202,7 +234,8 @@ def presence_loop():
                 else:
                     ready=False;note='Worker pausiert' if cfg.get('role')!='sender' else 'Sender online'
                     last_profile_check=0
-                write_presence(root,cfg['station_id'],cfg['station_name'],cfg['role'],running,WORKER.active_job,ready,note)
+                models=cached_model_inventory(cfg) if cfg.get('role') in ('worker','solo') else None
+                write_presence(root,cfg['station_id'],cfg['station_name'],cfg['role'],running,WORKER.active_job,ready,note,models)
             except (ValueError,OSError,TypeError) as exc: pass
             if time.monotonic()-last_cleanup>60:
                 last_cleanup=time.monotonic()
@@ -258,9 +291,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.10-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.11-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
+            sync_identity(user)
             return respond(self,200,{'signed_in':bool(user),'user':user,'options':{
                 'local':True,'google':google_available(),'apple':False,'github':False},
                 'note':'Lokales Profil ist keine verifizierte Online-Identität. Google erfordert eine registrierte App. Apple benötigt einen sicheren HTTPS-Anmeldedienst.'})
@@ -277,6 +311,7 @@ class Handler(BaseHTTPRequestHandler):
             if 'error' in query:return self._login_error('Anmeldung abgebrochen oder von Google abgelehnt')
             try:
                 token,remember=SESSIONS.finish_google(google_client_id(),query.get('state',[''])[0],query.get('code',[''])[0])
+                sync_identity(SESSIONS.get(f'renderfarm_local_session={token}'))
                 return self._redirect('/',cookie_header(token,remember))
             except Exception as e:return self._login_error('Google-Anmeldung nicht möglich: '+str(e))
         if path.startswith('/api/') and not self._user():
@@ -311,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
                 'chat':list_messages(root,limit=40),'server_time':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()})
         if path=='/api/state':
             root=CONFIG['shared_root']
-            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':list_members(root),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.10-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':list_members(root),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.11-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -397,7 +432,9 @@ class Handler(BaseHTTPRequestHandler):
                 payload=json.loads(self.rfile.read(size))
                 remember=payload.get('remember') is True
                 token=SESSIONS.local(payload.get('name',''),remember)
-                return respond(self,200,{'ok':True,'user':SESSIONS.get(f'renderfarm_local_session={token}')},cookie_header(token,remember))
+                user=SESSIONS.get(f'renderfarm_local_session={token}')
+                sync_identity(user)
+                return respond(self,200,{'ok':True,'user':user},cookie_header(token,remember))
             except (ValueError,TypeError) as e:return respond(self,400,{'error':str(e)})
         if path=='/api/auth/logout':
             SESSIONS.logout(self.headers.get('Cookie',''))
@@ -482,6 +519,15 @@ class Handler(BaseHTTPRequestHandler):
                 CONFIG['onboarded']=True
                 atomic_json(CFG,CONFIG)
                 return respond(self,200,{'ok':True,'profile':p})
+            if path=='/api/farm/forget':
+                folder=str(payload.get('shared_root','')).strip()
+                if not folder:raise ValueError('Farm auswählen')
+                key=farm_key(folder)
+                if CONFIG.get('shared_root') and key==farm_key(CONFIG['shared_root']):raise ValueError('Aktive Farm zuerst verlassen')
+                CONFIG['known_farms']=[p for p in CONFIG.get('known_farms',[]) if farm_key(p)!=key]
+                CONFIG.setdefault('farm_history',{}).pop(key,None)
+                atomic_json(CFG,CONFIG)
+                return respond(self,200,{'ok':True,'note':'Nur aus dem Verlauf entfernt. Keine Farm-Daten gelöscht.'})
             if path=='/api/farm/leave':
                 if WORKER.running() or WORKER.active_job:raise ValueError('Worker und aktiven Job zuerst sicher beenden. Keine Jobs werden gelöscht.')
                 old=CONFIG.get('shared_root','')
@@ -490,7 +536,8 @@ class Handler(BaseHTTPRequestHandler):
                 CONFIG['shared_root']=''
                 for k in FARM_LOCAL_KEYS:CONFIG[k]='' if k!='archive_type' else 'local'
                 if payload.get('forget') is True:
-                    CONFIG['known_farms']=[f for f in CONFIG.get('known_farms',[]) if f!=old]
+                    CONFIG['known_farms']=[f for f in CONFIG.get('known_farms',[]) if farm_key(f)!=farm_key(old)]
+                    CONFIG.setdefault('farm_history',{}).pop(farm_key(old),None)
                 atomic_json(CFG,CONFIG)
                 return respond(self,200,{'ok':True,'note':'Farm getrennt – keine NAS-Daten gelöscht'})
             if path=='/api/farm/chat':
@@ -512,9 +559,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not shared and role in ('sender','worker'):
                     raise ValueError('Gemeinsamen Farm-Ordner auswählen – Sender und Renderstation müssen denselben Ordner nutzen.')
                 if not shared and role=='solo':
-                    local=Path.home()/'RenderFarmStudioUnified'/'LocalFarmAlpha08'
-                    local.mkdir(parents=True,exist_ok=True)
-                    shared=str(local)
+                    shared=CONFIG.get('shared_root','')
+                    if not shared:
+                        local=Path.home()/'RenderFarmStudioUnified'/'LocalFarmAlpha08'
+                        if not local.is_dir() and payload.get('create_new') is not True:raise ValueError('Vorhandene Farm wählen oder lokale Farm ausdrücklich anlegen')
+                        local.mkdir(parents=True,exist_ok=True)
+                        shared=str(local)
                 # Validate and locate EXISTING farm before touching any data. A user
                 # choosing the parent of an existing farm must not get a new queue.
                 found=inspect_base(shared) if shared else None
@@ -523,8 +573,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Worker zuerst pausieren, bevor Rolle oder Farm-Speicher geändert wird')
                 if WORKER.active_job and (resolved!=CONFIG.get('shared_root') or role!=CONFIG.get('role')):
                     raise ValueError('Farmwechsel nicht erlaubt, solange ein GPU-Job aktiv ist')
-                station=str(payload.get('station_name',CONFIG['station_name'])).strip()[:40]
-                if not station:raise ValueError('Stationsname erforderlich')
+                station=str(self._user().get('name') or 'Mitglied').strip()[:40]
+                if found and found['status']=='new' and payload.get('create_new') is not True:raise ValueError('Keine vorhandene Farm gefunden. Neue Farm ausdrücklich bestätigen.')
                 if 'archive_root' in payload:
                     archive_root=str(payload.get('archive_root','')).strip()
                     archive_type=str(payload.get('archive_type','local'))
@@ -549,6 +599,7 @@ class Handler(BaseHTTPRequestHandler):
                 with C_LOCK:
                     CONFIG.update({'role':role,'shared_root':resolved,'station_name':station,'onboarded':True})
                     keep_farm_preferences()
+                    if resolved:remember_farm(resolved)
                     atomic_json(CFG,CONFIG)
                 return respond(self,200,{'ok':True,'config':CONFIG,
                     'folder':prepared if resolved else None,
@@ -670,7 +721,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.10 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.11 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     if not args.no_browser:threading.Timer(0.7,lambda:open_renderfarm(url)).start()
     try:server.serve_forever(poll_interval=.5)

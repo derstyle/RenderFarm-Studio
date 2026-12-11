@@ -4,9 +4,9 @@ import install
 ROOT=Path(__file__).resolve().parents[1]
 class SingleInstallationTest(unittest.TestCase):
  def test_version_consistency(self):
-  self.assertEqual(install.VERSION,'0.9.10-unified')
-  self.assertIn('0.9.10-unified',(ROOT/'app.py').read_text(encoding='utf-8'))
-  self.assertIn('0.9.10-unified',(ROOT/'launcher.pyw').read_text(encoding='utf-8'))
+  self.assertEqual(install.VERSION,'0.9.11-unified')
+  self.assertIn('0.9.11-unified',(ROOT/'app.py').read_text(encoding='utf-8'))
+  self.assertIn('0.9.11-unified',(ROOT/'launcher.pyw').read_text(encoding='utf-8'))
   web=(ROOT/'web/index.html').read_text(encoding='utf-8')
   self.assertIn('Farmen & Community',web)
   self.assertIn('id="authGate"',web)

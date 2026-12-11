@@ -34,7 +34,7 @@ class LiveSetupTest(unittest.TestCase):
                     self.assertEqual(setup['config']['shared_root'],str(child.resolve()))
                     self.assertFalse((parent/NAMESPACE).exists())
                     self.assertEqual(old_job.read_bytes(),b'KEEP')
-                    a=call('/api/settings',{'role':'sender','station_name':'TEST PC','shared_root':str(second)})
+                    a=call('/api/settings',{'role':'sender','station_name':'TEST PC','shared_root':str(second),'create_new':True})
                     self.assertEqual(a['folder']['status'],'new')
                     b=call('/api/settings',{'role':'sender','station_name':'TEST PC','shared_root':str(parent)})
                     self.assertEqual(b['folder']['status'],'existing')

@@ -1,0 +1,105 @@
+name: RenderFarm Studio | Archive verified test releases
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/archive-main-versions.yml
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Exact version, e.g. 0.9.10"
+        required: true
+        type: string
+      run_id:
+        description: "Successful canonical Windows + Source run ID"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: renderfarm-release-archive
+  cancel-in-progress: false
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REQUEST_VERSION: ${{ inputs.version }}
+      REQUEST_RUN: ${{ inputs.run_id }}
+      EVENT_NAME: ${{ github.event_name }}
+    steps:
+      - name: Archive original verified build artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive() {
+            local version="$1" run="$2"
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            [[ "$run" =~ ^[0-9]+$ ]]
+            local tag="v$version-test"
+            local dir
+            dir="$(mktemp -d)"
+            gh api "repos/$GH_REPO/actions/runs/$run" > "$dir/run.json"
+            jq -e '.conclusion == "success" and .head_branch == "main" and .path == ".github/workflows/studio-source-import-preview.yml"' "$dir/run.json" >/dev/null
+            local sha
+            sha="$(jq -er '.head_sha' "$dir/run.json")"
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+            gh api "repos/$GH_REPO/actions/runs/$run/artifacts?per_page=100" > "$dir/artifacts.json"
+            mkdir "$dir/assets"
+            for kind in Source Windows-TEST Linux-TEST; do
+              local name="RenderFarm-Studio-$version-$kind"
+              local match
+              match="$(jq -c --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)]' "$dir/artifacts.json")"
+              if [[ "$kind" == Linux-TEST && "$(jq length <<< "$match")" == 0 ]]; then continue; fi
+              [[ "$(jq length <<< "$match")" == 1 ]]
+              local id digest
+              id="$(jq -er '.[0].id' <<< "$match")"
+              digest="$(jq -er '.[0].digest' <<< "$match")"
+              [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+              gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$dir/assets/$name.zip"
+              echo "${digest#sha256:}  $dir/assets/$name.zip" | sha256sum --check
+              python -m zipfile -t "$dir/assets/$name.zip"
+            done
+            python - "$dir/assets" "$version" "$sha" <<'PY'
+          import sys,zipfile
+          from pathlib import Path
+          folder,version,sha=Path(sys.argv[1]),sys.argv[2],sys.argv[3]
+          with zipfile.ZipFile(folder/f"RenderFarm-Studio-{version}-Source.zip") as z:
+              assert z.read("Source-Commit.txt").decode().strip()==sha
+              assert any(n.endswith("/app.py") for n in z.namelist())
+          with zipfile.ZipFile(folder/f"RenderFarm-Studio-{version}-Windows-TEST.zip") as z:
+              assert any(n.endswith("/INSTALL_WINDOWS.cmd") for n in z.namelist())
+          PY
+            printf '%s\n' "$sha" > "$dir/assets/Source-Commit.txt"
+            printf 'Original successful Actions run: https://github.com/%s/actions/runs/%s\nSource commit: %s\n' "$GH_REPO" "$run" "$sha" > "$dir/assets/Build-Provenance.txt"
+            (cd "$dir/assets" && sha256sum *.zip Source-Commit.txt Build-Provenance.txt > SHA256SUMS.txt)
+            if gh release view "$tag" --json tagName > /dev/null 2>&1; then
+              echo "Release already exists; refusing to overwrite $tag"
+              gh release download "$tag" --dir "$dir/existing"
+              diff -qr "$dir/assets" "$dir/existing"
+              test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
+              return
+            fi
+            gh release create "$tag" --target "$sha" --title "RenderFarm Studio $version – TEST-Archiv" --draft --prerelease --latest=false --notes "Unveränderte Artefakte des erfolgreichen Actions-Laufs $run. Source-Commit: $sha. SHA256SUMS.txt enthält Prüfsummen. Testversion: keine bestätigte öffentliche Sicherheitsfreigabe oder GPU-Abnahme. Linux, falls enthalten, bleibt Teststand."
+            test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha" || {
+              # Draft release tags may only be created on publication. Create the exact ref first.
+              gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" >/dev/null
+            }
+            gh release upload "$tag" "$dir/assets/"*
+            gh release download "$tag" --dir "$dir/verify"
+            diff -qr "$dir/assets" "$dir/verify"
+            gh release edit "$tag" --draft=false --prerelease --latest=false
+            test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
+            echo "Archived $tag at $sha"
+          }
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            archive "$REQUEST_VERSION" "$REQUEST_RUN"
+          else
+            archive 0.9.10 48609268622
+            archive 0.9.9 48536226896
+            archive 0.9.7 48532003804
+          fi

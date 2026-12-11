@@ -98,6 +98,34 @@ def join_farm(shared):
     return p
 
 
+def _inventory_history_path(root,station):
+    from farm_core import reject_transfer_path
+    folder=root/'model_inventory_history'
+    path=folder/(station+'.json')
+    reject_transfer_path(path)
+    if folder.is_symlink() or path.is_symlink():raise ValueError('Inventarverlauf darf keine Verknüpfung sein')
+    return path
+
+def _save_inventory_history(root,doc):
+    from model_hub import clean_farm_inventory
+    if doc.get('role') not in ('worker','solo') or doc.get('protocol')!=PROTOCOL_VERSION:return
+    station=doc.get('station')
+    if not STATION_RE.fullmatch(str(station)):return
+    inventory=clean_farm_inventory(doc.get('model_inventory'))
+    if inventory is None:return
+    checked=doc.get('inventory_checked_at') or doc.get('last_seen')
+    if not isinstance(checked,str):return
+    try:dt.datetime.fromisoformat(checked)
+    except ValueError:return
+    path=_inventory_history_path(root,station)
+    old=load_json(path,{})
+    row={'station':station,'name':_safe_label(doc.get('name') or 'Station',40),'role':doc['role'],
+         'protocol':PROTOCOL_VERSION,'last_seen':checked,'inventory_checked_at':checked,
+         'model_inventory':inventory,'app_version':str(doc.get('app_version',''))[:40]}
+    if old!=row:
+        path.parent.mkdir(exist_ok=True)
+        atomic_json(path,row)
+
 def leave_farm(shared,station):
     """Remove only this station's presence; never delete shared jobs, models or chat."""
     if not shared or not STATION_RE.fullmatch(str(station)): return
@@ -105,20 +133,27 @@ def leave_farm(shared,station):
         root=existing_root(shared)
         path=root/'members'/(station+'.json')
         data=load_json(path,{})
-        if isinstance(data,dict) and data.get('station')==station:path.unlink(missing_ok=True)
+        if isinstance(data,dict) and data.get('station')==station:
+            _save_inventory_history(root,data)
+            path.unlink(missing_ok=True)
     except (OSError,ValueError):pass
 
 
-def write_presence(shared,station,name,role,worker_running=False,busy=None,comfy_ready=False,readiness_note='',model_inventory=None):
+def write_presence(shared,station,name,role,worker_running=False,busy=None,comfy_ready=False,readiness_note='',model_inventory=None,inventory_checked_at=None):
     if not STATION_RE.fullmatch(str(station)):raise ValueError('Station-ID ungültig')
     if role not in ('sender','worker','solo'):raise ValueError('Rolle ungültig')
     root=existing_root(shared)
     d={'station':station,'name':_safe_label(name,40),'role':role,'worker_running':bool(worker_running),
        'busy':busy if isinstance(busy,str) and re.fullmatch('[a-f0-9]{32}',busy) else None,
        'comfy_ready':bool(comfy_ready),'ready_note':str(readiness_note or '')[:240],
-       'app_version':'0.9.11-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
-    if model_inventory is not None:d['model_inventory']=model_inventory
+       'app_version':'0.9.12-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
+    if model_inventory is not None:
+        d['model_inventory']=model_inventory
+        d['inventory_checked_at']=inventory_checked_at or d['last_seen']
     atomic_json(root/'members'/(station+'.json'),d)
+    if model_inventory is not None:
+        try:_save_inventory_history(root,d)
+        except (OSError,ValueError,TypeError):pass
     return d
 
 
@@ -147,9 +182,37 @@ def list_members(shared,limit=100):
         else:state='ONLINE_NOT_READY'
         out.append({'station':data.get('station'),'name':data.get('name','Station'), 'role':role,
                     'status':state,'last_seen':data.get('last_seen'),'ready_note':data.get('ready_note',''),
-                    'busy':data.get('busy'),'app_version':data.get('app_version',''), 'compatible':compatible,'model_inventory':clean_farm_inventory(data.get('model_inventory')) if online and compatible else None})
+                    'busy':data.get('busy'),'app_version':data.get('app_version',''), 'compatible':compatible,'model_inventory':clean_farm_inventory(data.get('model_inventory')) if compatible else None,'inventory_checked_at':str(data.get('inventory_checked_at') or data.get('last_seen') or '')[:40]})
     return sorted(out,key=lambda x:(x['status']=='OFFLINE',x['name'].lower()))[:limit]
 
+
+def list_model_members(shared,members=None,limit=100):
+    """Separate planning inventory from live membership and scheduling."""
+    from model_hub import clean_farm_inventory
+    if not shared:return []
+    try:root=existing_root(shared)
+    except (OSError,ValueError):return []
+    members=list_members(shared) if members is None else members
+    current={x['station']:x for x in members}
+    out={x['station']:{**x,'inventory_stale':x['status'] in ('OFFLINE','INCOMPATIBLE')} for x in members if x['role'] in ('worker','solo')}
+    from itertools import islice
+    try:
+        folder=root/'model_inventory_history'
+        if folder.is_symlink():return list(out.values())
+        for path in islice(folder.glob('*.json'),limit*2):
+            if not STATION_RE.fullmatch(path.stem) or path.is_symlink():continue
+            live=current.get(path.stem)
+            if live and live.get('model_inventory') is not None:continue
+            doc=load_json(path)
+            if not isinstance(doc,dict) or doc.get('station')!=path.stem or doc.get('protocol')!=PROTOCOL_VERSION:continue
+            inv=clean_farm_inventory(doc.get('model_inventory'))
+            if inv is None:continue
+            checked=str(doc.get('inventory_checked_at') or doc.get('last_seen') or '')[:40]
+            out[path.stem]={'station':path.stem,'name':str(doc.get('name') or 'Station')[:40],
+                'role':doc.get('role'),'status':live['status'] if live and live['role'] in ('worker','solo') else 'OFFLINE',
+                'model_inventory':inv,'inventory_checked_at':checked,'last_seen':checked,'inventory_stale':True}
+    except (OSError,ValueError):pass
+    return sorted(out.values(),key=lambda x:(x.get('inventory_stale',True),str(x.get('name','')).casefold()))[:limit]
 
 def _chat_folder(shared):
     folder=existing_root(shared)/'chat';folder.mkdir(exist_ok=True)

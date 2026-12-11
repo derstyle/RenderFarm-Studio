@@ -1,4 +1,4 @@
-"""RenderFarm Studio Unified 0.9.11: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.12: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
@@ -14,7 +14,7 @@ from model_requirements import inventory,assess
 from desktop_dialog import pick_folder,pick_model_file
 from storage import PROVIDERS,ARCHIVE_TYPES,archive_target,test_farm,export_video,capacity
 from farm_setup import inspect_base,prepare_base,farm_key
-from farm_social import create_farm,join_farm,profile,leave_farm,list_members,list_messages,send_message,write_presence,save_farm_profile
+from farm_social import create_farm,join_farm,profile,leave_farm,list_members,list_model_members,list_messages,send_message,write_presence,save_farm_profile
 from identity import Sessions,cookie_header,google_client_id,google_available
 from service_lifecycle import register, unregister
 from project_import import import_project,list_projects,stage_image,submit_project_shots,delete_project,import_frame_sequence,MAX_ZIP
@@ -183,7 +183,7 @@ def cached_model_inventory(cfg):
         root=discover(cfg.get('comfy_path',''))
         desk=desktop_info()
         data=farm_model_inventory(root,cfg.get('shared_models_root'),cfg.get('model_download_root'),desk['model_roots'],MODEL_LIBRARY.public()['models'])
-        cache.update(key=key,at=time.monotonic(),data=data)
+        cache.update(key=key,at=time.monotonic(),data=data,checked_at=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()))
     return cache['data']
 
 FARM_LOCAL_KEYS=('archive_root','archive_type','shared_models_root','model_download_root')
@@ -235,7 +235,7 @@ def presence_loop():
                     ready=False;note='Worker pausiert' if cfg.get('role')!='sender' else 'Sender online'
                     last_profile_check=0
                 models=cached_model_inventory(cfg) if cfg.get('role') in ('worker','solo') else None
-                write_presence(root,cfg['station_id'],cfg['station_name'],cfg['role'],running,WORKER.active_job,ready,note,models)
+                write_presence(root,cfg['station_id'],cfg['station_name'],cfg['role'],running,WORKER.active_job,ready,note,models,MODEL_INVENTORY_CACHE.get('checked_at') if models is not None else None)
             except (ValueError,OSError,TypeError) as exc: pass
             if time.monotonic()-last_cleanup>60:
                 last_cleanup=time.monotonic()
@@ -291,7 +291,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.11-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.12-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             sync_identity(user)
@@ -337,8 +337,9 @@ class Handler(BaseHTTPRequestHandler):
             return respond(self,200,{'chat':messages,'shared_root':root})
         if path=='/api/activity':
             root=CONFIG.get('shared_root','')
+            members=list_members(root)
             return respond(self,200,{'jobs':list_jobs(root,limit=500),'nodes':list_nodes(root),
-                'members':list_members(root),'farm_profile':safe_farm_profile(root),
+                'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),
                 'update_notice':current(root),'worker_running':WORKER.running(),
                 'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),
                 'active_job':WORKER.active_job,'station_setup':station_setup_status(root),
@@ -346,7 +347,8 @@ class Handler(BaseHTTPRequestHandler):
                 'chat':list_messages(root,limit=40),'server_time':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()})
         if path=='/api/state':
             root=CONFIG['shared_root']
-            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':list_members(root),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.11-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            members=list_members(root)
+            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.12-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -721,7 +723,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.11 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.12 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     if not args.no_browser:threading.Timer(0.7,lambda:open_renderfarm(url)).start()
     try:server.serve_forever(poll_interval=.5)

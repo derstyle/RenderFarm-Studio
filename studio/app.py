@@ -306,7 +306,7 @@ def graceful_shutdown():
     with SHUTDOWN_LOCK:
         if SHUTTING_DOWN.is_set():return False,'RenderFarm wird bereits beendet'
         if MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':return False,'Modellimport oder Download läuft. Bitte erst abschließen.'
-        if WORKER.active_job:return False,'Lokaler Worker verarbeitet Auftrag '+str(WORKER.active_job)[:10]+'. Bitte Storno anfordern und ComfyUI-Queue lokal pruefen. Alte Farm-Eintraege allein blockieren das Update nicht.'
+        if WORKER.active_job:return False,'Lokaler Worker verarbeitet Renderjob '+str(WORKER.active_job)[:10]+'. Bitte Storno anfordern und ComfyUI-Queue lokal pruefen. Alte Farm-Eintraege allein blockieren das Update nicht.'
         WORKER.close()
         if WORKER.thread and WORKER.thread.is_alive():WORKER.thread.join(timeout=4)
         if WORKER.active_job or WORKER.running():return False,'Worker ist noch aktiv. RenderFarm bleibt offen.'

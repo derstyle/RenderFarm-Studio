@@ -1,10 +1,10 @@
-"""RenderFarm Studio Unified 0.9.21: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.22: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
 import argparse,json,uuid,threading,os,sys,platform,time,re,html,tempfile,subprocess
 from desktop_browser import open_renderfarm
-from farm_core import load_json,atomic_json,list_jobs,list_nodes,create_job,cancel,finalize_stale_cancel,remove_finished_job,retry_pending_cleanup,ensure,is_transfer_path,reject_transfer_path,valid_result_name
+from farm_core import load_json,atomic_json,list_jobs,list_nodes,create_job,cancel,request_force_cancel,finalize_stale_cancel,remove_finished_job,retry_pending_cleanup,ensure,is_transfer_path,reject_transfer_path,valid_result_name
 from hardware import detect,recommendations
 from worker import Worker,preflight,cached_preflight
 from comfy_service import ComfyManager,discover,shared_models_dir,diagnostic,suggested_shared_model_dirs,valid_port,desktop_info
@@ -89,11 +89,15 @@ SHUTTING_DOWN=threading.Event()
 SERVICE_INFO={}
 SERVER_REF={'server':None}
 UPDATE_LOCK=threading.Lock()
+UPDATE_DRAINING=threading.Event()
 UPDATE_PROCESS=None
 STATION_START_LOCK=threading.RLock()
 
 def station_action(action,nas_only=False):
     with STATION_START_LOCK:
+        if action in ('start','auto') and (UPDATE_DRAINING.is_set() or (UPDATE_PROCESS is not None and UPDATE_PROCESS.poll() is None)):
+            if action=='auto':return False
+            raise ValueError('Update wird vorbereitet; Station startet danach wieder.')
         if CONFIG.get('role') not in ('worker','solo'):raise ValueError('Worker nur in Rolle Renderstation/Solo')
         if action=='auto':
             if CONFIG.get('role')!='worker' or not CONFIG.get('onboarded') or not CONFIG.get('shared_root') or CONFIG.get('station_paused') or SHUTTING_DOWN.is_set():return False
@@ -350,7 +354,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.21-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.22-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             sync_identity(user)
@@ -377,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
             return respond(self,401,{'error':'Bitte zuerst anmelden'})
         if path=='/api/update/check':
             if platform.system()!='Windows':return respond(self,200,{'notice':None,'status':'unsupported'})
-            return respond(self,200,check_official_update('0.9.21'))
+            return respond(self,200,check_official_update('0.9.22'))
         if path=='/api/update/download':
             try: source,meta=download_path(CONFIG['shared_root'])
             except (OSError,ValueError) as ex:return respond(self,404,{'error':str(ex)})
@@ -410,7 +414,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/state':
             root=CONFIG['shared_root']
             members=list_members(root)
-            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'monitor_job':WORKER.monitor_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.21-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'monitor_job':WORKER.monitor_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.22-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -552,21 +556,39 @@ class Handler(BaseHTTPRequestHandler):
                 global UPDATE_PROCESS
                 if platform.system()!='Windows' or is_elevated():raise ValueError('Automatisches Update nur als normaler Windows-Benutzer.')
                 if payload.get('confirmed') is not True:raise ValueError('Lokale Zustimmung erforderlich')
-                if WORKER.active_job or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Aktiven Render-/Modellauftrag zuerst abschliessen.')
+                if MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Modellimport/Download zuerst abschliessen.')
+                abort_job=payload.get('abort_active') is True
+                if WORKER.active_job and not abort_job:raise ValueError('Renderjob aktiv. Alternativ Renderjob abbrechen & aktualisieren wählen.')
                 with UPDATE_LOCK:
                     if UPDATE_PROCESS is not None and UPDATE_PROCESS.poll() is None:raise ValueError('Update laeuft bereits')
                     root=CONFIG.get('shared_root','')
                     source=payload.get('source','farm')
                     version=str(payload.get('version',''));digest=payload.get('sha256')
-                    if source=='github':folder=stage_official_update(version,digest,'0.9.21')
+                    if source=='github':folder=stage_official_update(version,digest,'0.9.22')
                     elif source=='farm':
                         if not root:raise ValueError('Keine Farm verbunden')
-                        folder=stage_verified_update(root,version,digest,'0.9.21')
+                        folder=stage_verified_update(root,version,digest,'0.9.22')
                     else:raise ValueError('Unbekannte Updatequelle')
-                    if root!=CONFIG.get('shared_root') or WORKER.active_job or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Farm oder Jobstatus hat sich geaendert. Update erneut bestaetigen.')
-                    logdir=Path.home()/'RenderFarmStudioUnified'/'logs';logdir.mkdir(parents=True,exist_ok=True)
-                    with (logdir/'update.log').open('a',encoding='utf-8') as log:
-                        UPDATE_PROCESS=subprocess.Popen([sys.executable,str(folder/'install.py'),'--farm-update'],cwd=str(folder),stdout=log,stderr=subprocess.STDOUT)
+                    if root!=CONFIG.get('shared_root') or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Farm oder Modellstatus hat sich geaendert. Update erneut bestaetigen.')
+                    with STATION_START_LOCK:
+                        UPDATE_DRAINING.set()
+                        try:
+                            if WORKER.active_job and not abort_job:raise ValueError('Renderjob aktiv. Abbruch ausdrücklich bestätigen.')
+                            WORKER.close()
+                            deadline=time.monotonic()+50
+                            requested=set()
+                            while WORKER.running() and time.monotonic()<deadline:
+                                jid=WORKER.active_job
+                                if jid and jid not in requested:
+                                    if not abort_job:raise ValueError('Renderjob aktiv. Abbruch ausdrücklich bestätigen.')
+                                    request_force_cancel(root,jid,True);requested.add(jid)
+                                if WORKER.thread:WORKER.thread.join(timeout=.5)
+                            if WORKER.active_job or WORKER.running():raise ValueError('Lokaler Worker antwortet noch nicht. Update nicht gestartet; Station bleibt pausiert. Bitte erneut versuchen oder RenderFarm nach lokalem Renderstopp beenden.')
+                            if root!=CONFIG.get('shared_root') or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Farm oder Modellstatus hat sich geaendert.')
+                            logdir=Path.home()/'RenderFarmStudioUnified'/'logs';logdir.mkdir(parents=True,exist_ok=True)
+                            with (logdir/'update.log').open('a',encoding='utf-8') as log:
+                                UPDATE_PROCESS=subprocess.Popen([sys.executable,str(folder/'install.py'),'--farm-update'],cwd=str(folder),stdout=log,stderr=subprocess.STDOUT)
+                        finally:UPDATE_DRAINING.clear()
                 return respond(self,200,{'ok':True,'note':'Offizielles Paket geprueft. Update und Neustart angestossen. Bei Fehler: logs/update.log.'})
             if path=='/api/project/start-shots':
                 if CONFIG.get('role') not in ('sender','solo'):raise ValueError('Nur Sender/Solo duerfen Projekt-Shots verteilen')
@@ -781,8 +803,16 @@ class Handler(BaseHTTPRequestHandler):
                 return respond(self,200,{'job':job})
             if path=='/api/job/remove':
                 if not CONFIG.get('shared_root'):raise ValueError('Farm-Speicher fehlt')
-                result=remove_finished_job(CONFIG['shared_root'],str(payload.get('id','')),WORKER.active_job)
+                result=remove_finished_job(CONFIG['shared_root'],str(payload.get('id','')),WORKER.active_job,payload.get('confirm_gpu_stopped') is True)
                 return respond(self,200,result)
+            if path=='/api/job/force-cancel':
+                jid=payload.get('id');root=CONFIG.get('shared_root','')
+                if CONFIG.get('role')=='worker':
+                    own=next((j for j in list_jobs(root,limit=500) if j['id']==jid),None)
+                    if not own or (own.get('status') or {}).get('station')!=CONFIG.get('station_id'):raise ValueError('Nur eigene Aufträge abbrechen')
+                elif CONFIG.get('role') not in ('sender','solo'):raise ValueError('Nur Sender, Solo oder zuständige Station')
+                request_force_cancel(root,jid,payload.get('confirmed'))
+                return respond(self,200,{'ok':True,'note':'Sofortabbruch angefordert. Lokaler Worker gibt den Auftrag frei; GPU-Bestätigung wird separat angezeigt.'})
             if path=='/api/job/release-local':
                 if CONFIG.get('role') not in ('worker','solo') or payload.get('confirmed') is not True:raise ValueError('Nur lokale Renderstation nach bestätigtem Renderstopp')
                 jid=payload.get('id');root=CONFIG.get('shared_root','')
@@ -818,7 +848,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.21 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.22 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     threading.Thread(target=presence_probe_loop,daemon=True).start()
     threading.Thread(target=farm_cleanup_loop,daemon=True).start()

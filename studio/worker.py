@@ -15,7 +15,8 @@ def _get(path, timeout=7, base=None):
     with urlopen((base or COMFY)+path,timeout=timeout) as r:return json.loads(r.read())
 def _post(path, data, timeout=15, base=None):
     body=json.dumps(data).encode('utf-8')
-    with urlopen(Request((base or COMFY)+path,body,headers={'Content-Type':'application/json'}),timeout=timeout) as r:return json.loads(r.read())
+    with urlopen(Request((base or COMFY)+path,body,headers={'Content-Type':'application/json'}),timeout=timeout) as r:
+        raw=r.read();return json.loads(raw) if raw.strip() else {}
 
 def workflow(profile):
     if profile not in WORKFLOWS:raise ValueError('Unbekanntes Videoprofil')
@@ -99,9 +100,9 @@ def configure_video_output(wf,job):
     wf['3']['inputs']['steps']=OUTPUT_QUALITY_STEPS[quality]
     return {'width':w,'height':h,'steps':OUTPUT_QUALITY_STEPS[quality]}
 
-def queue_prompt_state(pid,base=None):
+def queue_prompt_state(pid,base=None,timeout=12):
     """Only trust complete queue snapshots with the known ComfyUI row format."""
-    q=_get('/queue',timeout=12,base=base)
+    q=_get('/queue',timeout=timeout,base=base)
     if not isinstance(q,dict):return 'unknown'
     for key in ('queue_running','queue_pending'):
         rows=q.get(key)
@@ -110,19 +111,34 @@ def queue_prompt_state(pid,base=None):
     if any(row[1]==pid for row in q['queue_pending']):return 'pending'
     return 'absent'
 
-def cancel_running_prompt(pid,base=None):
+def cancel_running_prompt(pid,base=None,timeout=12):
     # The dedicated endpoint is atomic and scoped to one job. Never fall back
     # to /interrupt, which is global on older ComfyUI versions.
     import re
     if not isinstance(pid,str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,128}',pid):raise ValueError('Ungueltige Prompt-ID')
     try:
-        result=_post('/api/jobs/'+pid+'/cancel',{},timeout=12,base=base)
+        result=_post('/api/jobs/'+pid+'/cancel',{},timeout=timeout,base=base)
         return isinstance(result,dict) and result.get('cancelled') is True
     except urllib.error.HTTPError as exc:
         if exc.code in (404,405,501):return False
         raise
 
-def render(shared,job,progress,cancel_requested,stopping,base=None,monitor_release=None):
+def force_stop_prompt(pid,base=None):
+    """Bounded best effort; a detached monitor is not proof of GPU cancellation."""
+    try:
+        # Atomic per-job API handles the pending/running race. Older engines
+        # only get the targeted pending-delete fallback, never global interrupt.
+        supported=cancel_running_prompt(pid,base=base,timeout=4)
+        if not supported and queue_prompt_state(pid,base=base,timeout=4)=='pending':
+            _post('/queue',{'delete':[pid]},timeout=4,base=base)
+        if queue_prompt_state(pid,base=base,timeout=4)=='absent':
+            time.sleep(.25)
+            if queue_prompt_state(pid,base=base,timeout=4)=='absent':
+                return {'cancelled':True,'note':'Sofortabbruch: eigener Prompt nicht mehr in der ComfyUI-Queue.','prompt_id':pid}
+    except (OSError,ValueError,TypeError,KeyError):pass
+    return {'cancelled':True,'note':'Sofortabbruch: RenderFarm-Überwachung beendet; GPU-Stopp nicht bestätigt. ComfyUI lokal prüfen.','prompt_id':pid,'gpu_stop_unconfirmed':True}
+
+def render(shared,job,progress,cancel_requested,stopping,base=None,monitor_release=None,force_requested=None):
     opts={'base':base} if base else {}
     profile=job.get('profile','wan22_5b');wf=workflow(profile)
     ready=preflight(profile,**opts)
@@ -141,6 +157,7 @@ def render(shared,job,progress,cancel_requested,stopping,base=None,monitor_relea
         duration=job.get('duration_s',5)
         wf['55']['inputs']['length']=16*duration+1
     wf['58']['inputs']['filename_prefix']='RenderFarm_'+jid[:12]
+    if cancel_requested():return {'cancelled':True,'note':'Abbruch vor GPU-Start'}
     progress(0,'ComfyUI-Workflow wird geprüft und eingesendet')
     response=_post('/prompt',{'prompt':wf,'client_id':'rf-'+jid},timeout=30,**opts)
     pid=response.get('prompt_id')
@@ -148,6 +165,7 @@ def render(shared,job,progress,cancel_requested,stopping,base=None,monitor_relea
     progress(0,'ComfyUI rendert (kein verlässlicher Prozentwert verfügbar)',prompt_id=pid)
     start=time.monotonic();last_heartbeat=0;warned=False;absent_count=0;delete_sent=False;interrupt_sent=False
     while time.monotonic()-start<7200:
+        if force_requested and force_requested():return force_stop_prompt(pid,base=base)
         # Worker stop = pause new tasks, do not globally interrupt ComfyUI.
         if monitor_release and monitor_release(pid):return {'cancelled':True,'note':'Lokaler Benutzer hat Renderstopp bestaetigt; Worker-Ueberwachung beendet.'}
         if cancel_requested() and not warned:
@@ -160,6 +178,7 @@ def render(shared,job,progress,cancel_requested,stopping,base=None,monitor_relea
         except (urllib.error.URLError,OSError,TimeoutError):
             history=None
             if not warned:time.sleep(3);continue
+        if force_requested and force_requested():return force_stop_prompt(pid,base=base)
         record=(history or {}).get(pid)
         if warned and not record:
             try:
@@ -237,7 +256,7 @@ class Worker:
                 station=cfg['station_id']
                 atomic_json(root/'stations'/(station+'.json'),{
                     'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.21-unified','last_seen':utc(),
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.22-unified','last_seen':utc(),
                     'online':True,'busy':self.active_job,'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
             except (OSError,ValueError,TypeError) as exc:self.last_error=str(exc)
             time.sleep(12)
@@ -248,7 +267,7 @@ class Worker:
             try:
                 root=ensure(shared)
                 atomic_json(root/'stations'/(station+'.json'),{'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.21-unified','last_seen':utc(),'online':True,'busy':self.active_job,
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.22-unified','last_seen':utc(),'online':True,'busy':self.active_job,
                     'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
                 for job in list_jobs(shared):
                     if self.stop.is_set():break
@@ -272,9 +291,9 @@ class Worker:
                     if not claim(shared,jid,station):continue
                     self.active_job=jid
                     started=utc()
-                    def update(percent,detail,state='RUNNING',prompt_id=None,output=None):
+                    def update(percent,detail,state='RUNNING',prompt_id=None,output=None,gpu_stop_unconfirmed=False):
                         atomic_json(folder/'state.json',{'state':state,'station':station,'updated':utc(),
-                            'progress':percent,'detail':detail,'prompt_id':prompt_id,'started':started,**({'finished':utc()} if state in ('DONE','ERROR','CANCELLED') else {}),'station_name':cfg.get('station_name',station),**({'output':output} if output else {})})
+                            'progress':percent,'detail':detail,'prompt_id':prompt_id,'gpu_stop_unconfirmed':gpu_stop_unconfirmed,'started':started,**({'finished':utc()} if state in ('DONE','ERROR','CANCELLED') else {}),'station_name':cfg.get('station_name',station),**({'output':output} if output else {})})
                     try:
                         if (folder/'cancel.json').exists():update(0,'Vor Start storniert','CANCELLED')
                         elif job['kind']=='connectivity':
@@ -290,8 +309,8 @@ class Worker:
                                     self.monitor_job=jid if pid is not None else None
                                     return self.release_monitor.is_set()
                             with self.monitor_lock:self.release_monitor.clear();self.monitor_job=None
-                            outcome=render(shared,job,update,lambda:(folder/'cancel.json').exists(),self.stop,monitor_release=monitor_release,**opts)
-                            if outcome.get('cancelled'):update(0,outcome['note'],'CANCELLED')
+                            outcome=render(shared,job,update,lambda:(folder/'cancel.json').exists(),self.stop,monitor_release=monitor_release,force_requested=lambda:(folder/'force_cancel.json').is_file(),**opts)
+                            if outcome.get('cancelled'):update(0,outcome['note'],'CANCELLED',prompt_id=outcome.get('prompt_id'),gpu_stop_unconfirmed=outcome.get('gpu_stop_unconfirmed',False))
                             else:
                                 note='Video: '+outcome['output']
                                 if outcome.get('late_cancel'):note+=' · Storno zu spät: Render wurde beendet'

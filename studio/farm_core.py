@@ -209,7 +209,7 @@ def list_jobs(shared,limit=250):
         status=load_job_state(p.parent)
         if (p.parent/'cancel.json').exists() and (not status or status.get('state') in ('PENDING','CLAIMED','RUNNING')):
             status={**(status or {}),'state':'CANCEL_REQUESTED'}
-        jobs.append({**doc,'status':status or {},'cleanup_pending':p.parent.name in pending})
+        jobs.append({**doc,'status':status or {},'force_cancel_requested':(p.parent/'force_cancel.json').is_file(),'cleanup_pending':p.parent.name in pending})
     return jobs
 def list_nodes(shared):
     if not shared:return []
@@ -246,6 +246,19 @@ def cancel(shared,jid):
     return True
 
 
+def request_force_cancel(shared,jid,confirmed=False):
+    """Durable request, acknowledged by the responsible worker; never fake a GPU stop."""
+    if confirmed is not True:raise ValueError('Sofortabbruch zuerst bestätigen')
+    if not safe_id(jid):raise ValueError('Ungültiger Job')
+    root=root_path(shared);folder=root/'queue'/jid
+    if folder.is_symlink() or not folder.resolve().is_relative_to((root/'queue').resolve()):raise ValueError('Unsicherer Auftragsordner')
+    job=load_json(folder/'job.json',{})
+    if not isinstance(job,dict) or job.get('id')!=jid:raise ValueError('Auftrag nicht vorhanden')
+    if (load_job_state(folder) or {}).get('state') in ('DONE','ERROR','CANCELLED'):raise ValueError('Auftrag bereits abgeschlossen')
+    atomic_json(folder/'force_cancel.json',{'id':jid,'requested':utc()})
+    cancel(shared,jid)
+    return True
+
 def finalize_stale_cancel(shared,jid,confirmed=False,worker_active=None):
     """Explicit administrative reconciliation, not a remote GPU interrupt."""
     if confirmed is not True:raise ValueError('Renderstopp an der Station zuerst bestaetigen')
@@ -277,7 +290,7 @@ def finalize_stale_cancel(shared,jid,confirmed=False,worker_active=None):
 
 TERMINAL_STATES = frozenset(('DONE', 'ERROR', 'CANCELLED'))
 
-def remove_finished_job(shared, jid, worker_active=None):
+def remove_finished_job(shared, jid, worker_active=None, confirm_gpu_stopped=False):
     """Delete one terminal job plus exclusively owned assets/outputs.
 
     Never delete PENDING/CLAIMED/RUNNING/CANCEL_REQUESTED jobs.  A live worker
@@ -300,12 +313,16 @@ def remove_finished_job(shared, jid, worker_active=None):
         state=saved.get('status') or {}
     if not isinstance(state,dict) or state.get('state') not in TERMINAL_STATES:
         raise ValueError('Auftrag erst nach Abschluss/Fehler/Abbruch entfernen. Laufende Jobs zuerst stornieren und den Abschluss abwarten.')
+    if state.get('gpu_stop_unconfirmed') and confirm_gpu_stopped is not True and saved.get('gpu_stop_confirmed') is not True:raise ValueError('GPU-Stopp nicht bestätigt. Vor Entfernen an der Station prüfen.')
     if worker_active==jid:raise ValueError('Renderstation verarbeitet diesen Auftrag noch')
     for station in list_nodes(shared):
         if station.get('fresh') and station.get('busy')==jid:
             raise ValueError('Renderstation meldet den Auftrag noch als aktiv; bitte kurz warten')
     if jobdir.is_symlink():raise ValueError('Unsicherer Auftragsordner')
     if not jobdir.resolve().is_relative_to((root/'queue').resolve()):raise ValueError('Unsicherer Auftragsordner')
+    if confirm_gpu_stopped is True and state.get('gpu_stop_unconfirmed'):
+        state={**state,'gpu_stop_unconfirmed':False,'gpu_stop_confirmed_by_user':True}
+        atomic_json(jobdir/'state.json',state)
     _cleanup_notice(root,jid,'Bereinigung angefordert',state)
     # Remove job-owned assets/output FIRST and the job directory LAST.
     # A locked job.json is not considered a successful delete.

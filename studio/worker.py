@@ -99,6 +99,17 @@ def configure_video_output(wf,job):
     wf['3']['inputs']['steps']=OUTPUT_QUALITY_STEPS[quality]
     return {'width':w,'height':h,'steps':OUTPUT_QUALITY_STEPS[quality]}
 
+def queue_prompt_state(pid,base=None):
+    """Only trust complete queue snapshots with the known ComfyUI row format."""
+    q=_get('/queue',timeout=12,base=base)
+    if not isinstance(q,dict):return 'unknown'
+    for key in ('queue_running','queue_pending'):
+        rows=q.get(key)
+        if not isinstance(rows,list) or any(not isinstance(row,(list,tuple)) or len(row)<2 or not isinstance(row[1],str) for row in rows):return 'unknown'
+    if any(row[1]==pid for row in q['queue_running']):return 'running'
+    if any(row[1]==pid for row in q['queue_pending']):return 'pending'
+    return 'absent'
+
 def render(shared,job,progress,cancel_requested,stopping,base=None):
     opts={'base':base} if base else {}
     profile=job.get('profile','wan22_5b');wf=workflow(profile)
@@ -123,7 +134,7 @@ def render(shared,job,progress,cancel_requested,stopping,base=None):
     pid=response.get('prompt_id')
     if not pid:raise RuntimeError('ComfyUI hat Workflow abgelehnt: '+str(response.get('node_errors') or response)[:350])
     progress(0,'ComfyUI rendert (kein verlässlicher Prozentwert verfügbar)',prompt_id=pid)
-    start=time.monotonic();last_heartbeat=0;warned=False
+    start=time.monotonic();last_heartbeat=0;warned=False;absent_count=0;delete_sent=False
     while time.monotonic()-start<7200:
         # Worker stop = pause new tasks, do not globally interrupt ComfyUI.
         if cancel_requested() and not warned:
@@ -136,6 +147,14 @@ def render(shared,job,progress,cancel_requested,stopping,base=None):
         except (urllib.error.URLError,OSError,TimeoutError):
             time.sleep(3);continue
         record=(history or {}).get(pid)
+        if warned and not record:
+            try:
+                position=queue_prompt_state(pid,base=base)
+                if position=='pending' and not delete_sent:
+                    _post('/queue',{'delete':[pid]},**opts);delete_sent=True
+                absent_count=absent_count+1 if position=='absent' else 0
+                if absent_count>=2:return {'cancelled':True,'note':'Storno abgeschlossen: eigener Prompt nicht mehr in der ComfyUI-Queue; kein Ergebnis vorhanden.'}
+            except (OSError,ValueError,TypeError,KeyError):absent_count=0
         if record:
             status=record.get('status') or {}
             if status.get('status_str')=='error':raise RuntimeError('ComfyUI-Fehler: '+str(status.get('messages',[]))[:240])
@@ -143,7 +162,9 @@ def render(shared,job,progress,cancel_requested,stopping,base=None):
             for outputs in (record.get('outputs') or {}).values():
                 for key in ('videos','gifs','images'):out.extend(outputs.get(key) or [])
             matches=[x for x in out if isinstance(x,dict) and str(x.get('filename','')).lower().endswith(('.mp4','.webm','.mov','.gif'))]
-            if not matches:raise RuntimeError('ComfyUI hat keine Videodatei in der History gemeldet')
+            if not matches:
+                if warned and status.get('completed') is True:return {'cancelled':True,'note':'ComfyUI-Auftrag beendet; kein Video vorhanden'}
+                raise RuntimeError('ComfyUI hat keine Videodatei in der History gemeldet')
             item=matches[0];file=str(item.get('filename',''));suffix=Path(file).suffix.lower()
             query=urlencode({'filename':file,'subfolder':item.get('subfolder',''),'type':item.get('type','output')})
             output=root/'outputs'/result_filename(job,suffix)
@@ -193,7 +214,7 @@ class Worker:
                 station=cfg['station_id']
                 atomic_json(root/'stations'/(station+'.json'),{
                     'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.19-unified','last_seen':utc(),
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.20-unified','last_seen':utc(),
                     'online':True,'busy':self.active_job,'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
             except (OSError,ValueError,TypeError) as exc:self.last_error=str(exc)
             time.sleep(12)
@@ -204,7 +225,7 @@ class Worker:
             try:
                 root=ensure(shared)
                 atomic_json(root/'stations'/(station+'.json'),{'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.19-unified','last_seen':utc(),'online':True,'busy':self.active_job,
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.20-unified','last_seen':utc(),'online':True,'busy':self.active_job,
                     'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
                 for job in list_jobs(shared):
                     if self.stop.is_set():break
@@ -230,7 +251,7 @@ class Worker:
                     started=utc()
                     def update(percent,detail,state='RUNNING',prompt_id=None,output=None):
                         atomic_json(folder/'state.json',{'state':state,'station':station,'updated':utc(),
-                            'progress':percent,'detail':detail,'prompt_id':prompt_id,'started':started,'station_name':cfg.get('station_name',station),**({'output':output} if output else {})})
+                            'progress':percent,'detail':detail,'prompt_id':prompt_id,'started':started,**({'finished':utc()} if state in ('DONE','ERROR','CANCELLED') else {}),'station_name':cfg.get('station_name',station),**({'output':output} if output else {})})
                     try:
                         if (folder/'cancel.json').exists():update(0,'Vor Start storniert','CANCELLED')
                         elif job['kind']=='connectivity':

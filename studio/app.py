@@ -1,10 +1,10 @@
-"""RenderFarm Studio Unified 0.9.19: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.20: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
 import argparse,json,uuid,threading,os,sys,platform,time,re,html,tempfile,subprocess
 from desktop_browser import open_renderfarm
-from farm_core import load_json,atomic_json,list_jobs,list_nodes,create_job,cancel,remove_finished_job,retry_pending_cleanup,ensure,is_transfer_path,reject_transfer_path,valid_result_name
+from farm_core import load_json,atomic_json,list_jobs,list_nodes,create_job,cancel,finalize_stale_cancel,remove_finished_job,retry_pending_cleanup,ensure,is_transfer_path,reject_transfer_path,valid_result_name
 from hardware import detect,recommendations
 from worker import Worker,preflight,cached_preflight
 from comfy_service import ComfyManager,discover,shared_models_dir,diagnostic,suggested_shared_model_dirs,valid_port,desktop_info
@@ -306,7 +306,7 @@ def graceful_shutdown():
     with SHUTDOWN_LOCK:
         if SHUTTING_DOWN.is_set():return False,'RenderFarm wird bereits beendet'
         if MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':return False,'Modellimport oder Download läuft. Bitte erst abschließen.'
-        if WORKER.active_job:return False,'Ein Renderjob laeuft. Bitte erst fertigstellen oder sicher abbrechen.'
+        if WORKER.active_job:return False,'Lokaler Worker verarbeitet Auftrag '+str(WORKER.active_job)[:10]+'. Bitte Storno anfordern und ComfyUI-Queue lokal pruefen. Alte Farm-Eintraege allein blockieren das Update nicht.'
         WORKER.close()
         if WORKER.thread and WORKER.thread.is_alive():WORKER.thread.join(timeout=4)
         if WORKER.active_job or WORKER.running():return False,'Worker ist noch aktiv. RenderFarm bleibt offen.'
@@ -350,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.19-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.20-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             sync_identity(user)
@@ -377,7 +377,7 @@ class Handler(BaseHTTPRequestHandler):
             return respond(self,401,{'error':'Bitte zuerst anmelden'})
         if path=='/api/update/check':
             if platform.system()!='Windows':return respond(self,200,{'notice':None,'status':'unsupported'})
-            return respond(self,200,check_official_update('0.9.19'))
+            return respond(self,200,check_official_update('0.9.20'))
         if path=='/api/update/download':
             try: source,meta=download_path(CONFIG['shared_root'])
             except (OSError,ValueError) as ex:return respond(self,404,{'error':str(ex)})
@@ -410,7 +410,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/state':
             root=CONFIG['shared_root']
             members=list_members(root)
-            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.19-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.20-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -558,10 +558,10 @@ class Handler(BaseHTTPRequestHandler):
                     root=CONFIG.get('shared_root','')
                     source=payload.get('source','farm')
                     version=str(payload.get('version',''));digest=payload.get('sha256')
-                    if source=='github':folder=stage_official_update(version,digest,'0.9.19')
+                    if source=='github':folder=stage_official_update(version,digest,'0.9.20')
                     elif source=='farm':
                         if not root:raise ValueError('Keine Farm verbunden')
-                        folder=stage_verified_update(root,version,digest,'0.9.19')
+                        folder=stage_verified_update(root,version,digest,'0.9.20')
                     else:raise ValueError('Unbekannte Updatequelle')
                     if root!=CONFIG.get('shared_root') or WORKER.active_job or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Farm oder Jobstatus hat sich geaendert. Update erneut bestaetigen.')
                     logdir=Path.home()/'RenderFarmStudioUnified'/'logs';logdir.mkdir(parents=True,exist_ok=True)
@@ -783,6 +783,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not CONFIG.get('shared_root'):raise ValueError('Farm-Speicher fehlt')
                 result=remove_finished_job(CONFIG['shared_root'],str(payload.get('id','')),WORKER.active_job)
                 return respond(self,200,result)
+            if path=='/api/job/finalize-cancel':
+                if CONFIG.get('role') not in ('sender','solo'):raise ValueError('Nur Sender oder Solo duerfen verwaiste Stornos abschliessen')
+                result=finalize_stale_cancel(CONFIG['shared_root'],payload.get('id'),payload.get('confirmed'),WORKER.active_job)
+                return respond(self,200,{'ok':True,'status':result,'note':'Storno abgeschlossen. Auftrag kann jetzt entfernt werden.'})
             if path=='/api/cancel':
                 cancel(CONFIG['shared_root'],payload.get('id'))
                 return respond(self,200,{'ok':True,'note':'Wenn bereits GPU-Rendering läuft: Storno notiert, ComfyUI wird nicht global unterbrochen'})
@@ -802,7 +806,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.19 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.20 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     threading.Thread(target=presence_probe_loop,daemon=True).start()
     threading.Thread(target=farm_cleanup_loop,daemon=True).start()

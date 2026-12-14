@@ -246,6 +246,35 @@ def cancel(shared,jid):
     return True
 
 
+def finalize_stale_cancel(shared,jid,confirmed=False,worker_active=None):
+    """Explicit administrative reconciliation, not a remote GPU interrupt."""
+    if confirmed is not True:raise ValueError('Renderstopp an der Station zuerst bestaetigen')
+    if not safe_id(jid):raise ValueError('Ungueltige Job-ID')
+    root=root_path(shared);folder=root/'queue'/jid
+    if folder.is_symlink() or not folder.resolve().is_relative_to((root/'queue').resolve()):raise ValueError('Unsicherer Auftragsordner')
+    job=load_json(folder/'job.json',{})
+    if not isinstance(job,dict) or job.get('id')!=jid:raise ValueError('Auftrag nicht vorhanden')
+    def age(value):
+        try:return (dt.datetime.now(dt.timezone.utc)-dt.datetime.fromisoformat(str(value).replace('Z','+00:00'))).total_seconds()
+        except (ValueError,TypeError,OverflowError):return -1
+    state=load_job_state(folder) or {}
+    if not (folder/'cancel.json').is_file() or state.get('state') not in ('PENDING','CLAIMED','RUNNING','CANCEL_REQUESTED'):
+        raise ValueError('Nur offene Stornos koennen aufgeloest werden')
+    if age(state.get('updated'))<120:raise ValueError('Letzte Auftragsmeldung noch aktuell oder Zeit unbekannt')
+    if worker_active==jid:raise ValueError('Dieser Worker verarbeitet den Auftrag noch')
+    for node in list_nodes(shared):
+        if node.get('fresh') and node.get('busy')==jid:raise ValueError('Renderstation meldet diesen Auftrag noch als aktiv')
+    for p in (root/'members').glob('*.json'):
+        m=load_json(p,{})
+        if isinstance(m,dict) and m.get('online') is not False and m.get('busy')==jid and -5<=age(m.get('last_seen'))<=45:
+            raise ValueError('Mitglied meldet diesen Auftrag noch als aktiv')
+    # Re-read immediately before writing; never reopen the claim or remove data.
+    if load_job_state(folder)!=state:raise ValueError('Auftragsstatus hat sich geaendert. Neu pruefen.')
+    result={**state,'state':'CANCELLED','updated':utc(),'finished':utc(),'detail':'Verwaistes Storno manuell abgeschlossen; Renderstopp durch Benutzer bestaetigt. Keine GPU-Fernausfuehrung.','reconciled':True}
+    atomic_json(folder/'state.json',result)
+    return result
+
+
 TERMINAL_STATES = frozenset(('DONE', 'ERROR', 'CANCELLED'))
 
 def remove_finished_job(shared, jid, worker_active=None):

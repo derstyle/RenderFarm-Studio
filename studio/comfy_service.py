@@ -40,10 +40,10 @@ def reachable(timeout=0.85):
 def desktop_info():
     """Read known desktop metadata only. Never run or edit the desktop app."""
     home=Path.home()
-    if platform.system()!='Windows':return {'found':False,'roots':[],'model_roots':[],'path':''}
+    if platform.system()!='Windows':return {'found':False,'roots':[],'model_roots':[],'path':'','launchers':[]}
     roaming=Path(os.environ.get('APPDATA') or home/'AppData/Roaming')
     local=Path(os.environ.get('LOCALAPPDATA') or home/'AppData/Local')
-    roots=[];models=[];evidence=[]
+    roots=[];models=[];evidence=[];launchers=[]
     def add(seq,p):
         try:
             p=Path(p).expanduser()
@@ -68,10 +68,13 @@ def desktop_info():
                 if isinstance(value,str):
                     p=Path(value);add(roots,p)
                     if p.is_dir() and not is_transfer_path(p):evidence.append(p)
-    for parent in (local/'Programs/ComfyUI',local/'Programs/comfyui-electron',local/'Programs/Comfy Desktop'):
+    for parent in (local/'Programs/ComfyUI',local/'Programs/comfyui-electron',local/'Programs/@comfyorgcomfyui-electron',local/'Programs/Comfy Desktop'):
         for p in (parent/'resources/ComfyUI',parent/'ComfyUI'):
             if (p/'main.py').is_file():add(roots,p);evidence.append(p)
-        if any((parent/name).is_file() for name in ('ComfyUI.exe','Comfy Desktop.exe')):evidence.append(parent)
+        for name in ('ComfyUI.exe','Comfy Desktop.exe'):
+            exe=parent/name
+            if exe.is_file() and not is_transfer_path(exe):
+                evidence.append(parent);launchers.append(exe)
     for parent in (local/'Comfy-Desktop/ComfyUI-Installs',home/'ComfyUI-Installs'):
         try:
             for p in list(parent.iterdir())[:40]:
@@ -81,7 +84,7 @@ def desktop_info():
         add(models,p)
     for p in roots:
         if any((q/'main.py').is_file() for q in (p,p/'ComfyUI')):evidence.append(p)
-    return {'found':bool(evidence),'roots':roots,'model_roots':models,'path':str(evidence[0]) if evidence else ''}
+    return {'found':bool(evidence),'roots':roots,'model_roots':models,'path':str(evidence[0]) if evidence else '', 'launchers':launchers}
 
 def is_desktop_root(root,info):
     if not root:return False
@@ -213,7 +216,7 @@ def shared_model_config(path):
 
 class ComfyManager:
     def __init__(self):
-        self.lock=threading.RLock();self.process=None;self.note='';self.launched_at=None
+        self.lock=threading.RLock();self.process=None;self.note='';self.launched_at=None;self.desktop_process=None;self.desktop_requested_at=None
     def status(self,hint='',port=0):
         with self.lock:
             running=self.process is not None and self.process.poll() is None
@@ -224,10 +227,14 @@ class ComfyManager:
         mode='desktop' if desktop['found'] and (not hint or not root or is_desktop_root(root,desktop)) else 'portable_or_manual' if root else 'external' if endpoint['reachable'] else 'unknown'
         if endpoint['ambiguous']:note='Zwei lokale ComfyUI-Server antworten. Bitte den gewünschten Port speichern.'
         elif endpoint['reachable']:note='ComfyUI antwortet auf '+endpoint['url']
-        elif mode=='desktop':note='Comfy Desktop erkannt. Lokale Installation in Comfy Desktop öffnen und Launch wählen.'
+        elif mode=='desktop':
+            if self.desktop_requested_at is not None and time.monotonic()-self.desktop_requested_at<120:
+                note='Comfy Desktop gestartet; warte auf lokale API. Falls Dashboard offen bleibt, lokale Instanz starten und Auto-restart last instance on launch aktivieren.'
+            elif not note:
+                note='Comfy Desktop erkannt. Startknopf öffnet Desktop; einmalig lokale Instanz als automatischen Start konfigurieren.'
         elif self.process is not None and self.process.poll() is not None:note='ComfyUI beendet. Startlog: '+str(CONFIG_DIR/'comfy-start.log')
         return {**endpoint,'found':bool(root or desktop['found'] or endpoint['reachable']),'path':str(root) if root else desktop['path'],
-                'mode':mode,'model_roots':[str(p) for p in desktop['model_roots']],'managed_running':running,
+                'mode':mode,'model_roots':[str(p) for p in desktop['model_roots']],'managed_running':running,'desktop_start_pending':mode=='desktop' and self.desktop_requested_at is not None and time.monotonic()-self.desktop_requested_at<120 and not endpoint['reachable'],
                 'detail':note or 'ComfyUI noch nicht gestartet'}
     def start(self,hint='', shared_models='',port=0):
         with self.lock:
@@ -239,7 +246,22 @@ class ComfyManager:
                 self.note='Anderer ComfyUI-Server bereits aktiv. Bitte dessen Port verwenden.'
                 return {**stat,'detail':self.note}
             if stat['mode']=='desktop':
-                return stat  # Desktop owns its environment; never launch bundled main.py separately.
+                # Explicit local click only. Use Desktop's own launcher and settings;
+                # no bundled main.py, foreign venv, UI automation or config changes.
+                choices=desktop_info().get('launchers',[])
+                if self.desktop_requested_at is not None and time.monotonic()-self.desktop_requested_at<120:
+                    return stat
+                if len(choices)!=1:
+                    self.note='Comfy Desktop erkannt, aber kein eindeutiger offizieller lokaler Launcher gefunden. Bitte Desktop einmal über das Startmenü öffnen.'
+                    return self.status(hint,port)
+                exe=choices[0]
+                try:
+                    self.desktop_process=subprocess.Popen([str(exe)],cwd=str(exe.parent),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,close_fds=True)
+                    self.desktop_requested_at=time.monotonic()
+                    self.note='Desktop-Start angefordert. Lokale API wird geprüft.'
+                except (OSError,ValueError) as ex:
+                    self.note='Comfy Desktop konnte nicht geöffnet werden: '+str(ex)[:240]
+                return self.status(hint,port)
             root=discover(hint)
             if not root:
                 self.note='ComfyUI-Ordner nicht gefunden. Installationslink öffnen oder ComfyUI-Pfad angeben.'

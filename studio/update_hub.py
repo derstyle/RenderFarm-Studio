@@ -144,3 +144,68 @@ def stage_verified_update(root,version,digest,installed):
     except Exception:
         shutil.rmtree(temp,ignore_errors=True)
         raise
+
+
+def official_release_notice(releases,installed):
+    """Choose newest published Windows test release with an exact asset digest."""
+    found=[]
+    if not isinstance(releases,list):raise ValueError('Release-Liste ungueltig')
+    for release in releases:
+        if not isinstance(release,dict) or release.get('draft') is not False:continue
+        tag=release.get('tag_name','')
+        match=re.fullmatch(r'v(\d+\.\d+\.\d+)-test',tag) if isinstance(tag,str) else None
+        if not match:continue
+        version=match.group(1)
+        if numeric_version(version)<=numeric_version(installed):continue
+        name=f'RenderFarm-Studio-{version}-Windows-TEST.zip'
+        assets=release.get('assets',[])
+        if not isinstance(assets,list):continue
+        matches=[a for a in assets if isinstance(a,dict) and a.get('name')==name and a.get('state')=='uploaded']
+        if len(matches)!=1:continue
+        a=matches[0];digest=a.get('digest');size=a.get('size')
+        if not isinstance(digest,str) or not re.fullmatch(r'sha256:[a-f0-9]{64}',digest) or type(size) is not int or not 0<size<=MAX_ZIP:continue
+        found.append({'version':version,'sha256':digest[7:],'size':size,'source':'github','notes':'Offizielles GitHub-Testrelease · Windows'})
+    return max(found,key=lambda n:numeric_version(n['version'])) if found else None
+
+def check_official_update(installed):
+    import json,urllib.request
+    req=urllib.request.Request(f'https://api.github.com/repos/{OFFICIAL_REPO}/releases?per_page=100',headers={'Accept':'application/vnd.github+json','User-Agent':'RenderFarm-Studio-Update'})
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs):return None
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(req,timeout=5) as response:
+            data=json.loads(response.read(4*1024*1024))
+        return {'notice':official_release_notice(data,installed),'status':'checked'}
+    except (OSError,ValueError,TypeError):
+        return {'notice':None,'status':'unavailable'}
+
+def official_download_url(version):
+    if not isinstance(version,str) or not re.fullmatch(r'\d+\.\d+\.\d+',version):raise ValueError('Ungueltige Updateversion')
+    return f'https://github.com/{OFFICIAL_REPO}/releases/download/v{version}-test/RenderFarm-Studio-{version}-Windows-TEST.zip'
+
+def stage_official_update(version,digest,installed):
+    import tempfile,urllib.request
+    from urllib.parse import urlsplit
+    if numeric_version(version)<=numeric_version(installed):raise ValueError('Update muss neuer als installierte Version sein')
+    expected,size=official_digest(version)
+    if expected!=digest:raise ValueError('Offizielles Update hat sich geaendert. Bitte erneut pruefen.')
+    class AssetRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,req,fp,code,msg,headers,newurl):
+            url=urlsplit(newurl)
+            if url.scheme!='https' or url.username or url.password or url.port not in (None,443) or url.hostname not in ('github.com','release-assets.githubusercontent.com','objects.githubusercontent.com'):
+                raise ValueError('Nicht erlaubtes Downloadziel')
+            return super().redirect_request(req,fp,code,msg,headers,newurl)
+    temp=Path(tempfile.mkdtemp(prefix='rf-official-update-'))
+    try:
+        local=temp/'package.zip';h=hashlib.sha256();count=0
+        request=urllib.request.Request(official_download_url(version),headers={'User-Agent':'RenderFarm-Studio-Update'})
+        with urllib.request.build_opener(AssetRedirect()).open(request,timeout=20) as src,local.open('xb') as dst:
+            for chunk in iter(lambda:src.read(1024**2),b''):
+                count+=len(chunk)
+                if count>size:raise ValueError('Offizielle Paketgroesse stimmt nicht')
+                h.update(chunk);dst.write(chunk)
+        if count!=size or h.hexdigest()!=expected:raise ValueError('Offizielle Paketpruefsumme stimmt nicht')
+        return extract_verified_zip(local,temp,version)
+    except Exception:
+        shutil.rmtree(temp,ignore_errors=True)
+        raise

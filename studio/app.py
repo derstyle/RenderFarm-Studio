@@ -1,4 +1,4 @@
-"""RenderFarm Studio Unified 0.9.18: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.19: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
@@ -18,7 +18,7 @@ from farm_social import create_farm,join_farm,profile,leave_farm,list_members,li
 from identity import Sessions,cookie_header,google_client_id,google_available
 from service_lifecycle import register, unregister
 from project_import import import_project,list_projects,stage_image,submit_project_shots,delete_project,import_frame_sequence,MAX_ZIP
-from update_hub import announce,current,download_path,stage_verified_update
+from update_hub import announce,current,download_path,stage_verified_update,check_official_update,stage_official_update
 from install import is_elevated
 
 APP=Path(__file__).resolve().parent
@@ -350,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.18-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.19-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             sync_identity(user)
@@ -375,6 +375,9 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:return self._login_error('Google-Anmeldung nicht möglich: '+str(e))
         if path.startswith('/api/') and not self._user():
             return respond(self,401,{'error':'Bitte zuerst anmelden'})
+        if path=='/api/update/check':
+            if platform.system()!='Windows':return respond(self,200,{'notice':None,'status':'unsupported'})
+            return respond(self,200,check_official_update('0.9.19'))
         if path=='/api/update/download':
             try: source,meta=download_path(CONFIG['shared_root'])
             except (OSError,ValueError) as ex:return respond(self,404,{'error':str(ex)})
@@ -407,7 +410,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/state':
             root=CONFIG['shared_root']
             members=list_members(root)
-            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.18-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.19-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -553,8 +556,13 @@ class Handler(BaseHTTPRequestHandler):
                 with UPDATE_LOCK:
                     if UPDATE_PROCESS is not None and UPDATE_PROCESS.poll() is None:raise ValueError('Update laeuft bereits')
                     root=CONFIG.get('shared_root','')
-                    if not root:raise ValueError('Keine Farm verbunden')
-                    folder=stage_verified_update(root,str(payload.get('version','')),payload.get('sha256'),'0.9.18')
+                    source=payload.get('source','farm')
+                    version=str(payload.get('version',''));digest=payload.get('sha256')
+                    if source=='github':folder=stage_official_update(version,digest,'0.9.19')
+                    elif source=='farm':
+                        if not root:raise ValueError('Keine Farm verbunden')
+                        folder=stage_verified_update(root,version,digest,'0.9.19')
+                    else:raise ValueError('Unbekannte Updatequelle')
                     if root!=CONFIG.get('shared_root') or WORKER.active_job or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Farm oder Jobstatus hat sich geaendert. Update erneut bestaetigen.')
                     logdir=Path.home()/'RenderFarmStudioUnified'/'logs';logdir.mkdir(parents=True,exist_ok=True)
                     with (logdir/'update.log').open('a',encoding='utf-8') as log:
@@ -794,7 +802,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.18 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.19 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     threading.Thread(target=presence_probe_loop,daemon=True).start()
     threading.Thread(target=farm_cleanup_loop,daemon=True).start()

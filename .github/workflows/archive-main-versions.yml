@@ -1,5 +1,12 @@
 name: RenderFarm Studio | Archive verified test releases
 on:
+  workflow_run:
+    workflows: ["RenderFarm Studio | Windows + Source"]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: [.github/workflows/archive-main-versions.yml]
   workflow_dispatch:
     inputs:
       version:
@@ -17,6 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   archive:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -25,7 +33,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       REQUEST_VERSION: ${{ inputs.version }}
-      REQUEST_RUN: ${{ inputs.run_id }}
+      REQUEST_RUN: ${{ inputs.run_id || github.event.workflow_run.id }}
       EVENT_NAME: ${{ github.event_name }}
     steps:
       - name: Archive original verified build artifacts
@@ -40,7 +48,7 @@ jobs:
             local dir
             dir="$(mktemp -d)"
             gh api "repos/$GH_REPO/actions/runs/$run" > "$dir/run.json"
-            jq -e '.conclusion == "success" and .head_branch == "main" and .path == ".github/workflows/studio-source-import-preview.yml"' "$dir/run.json" >/dev/null
+            jq -e --arg repo "$GH_REPO" '.conclusion == "success" and .head_branch == "main" and .head_repository.full_name == $repo and .path == ".github/workflows/studio-source-import-preview.yml"' "$dir/run.json" >/dev/null
             local sha
             sha="$(jq -er '.head_sha' "$dir/run.json")"
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
@@ -81,11 +89,14 @@ jobs:
               test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
               return
             fi
-            gh release create "$tag" --target "$sha" --title "RenderFarm Studio $version – TEST-Archiv" --draft --prerelease --latest=false --notes "Unveränderte Artefakte des erfolgreichen Actions-Laufs $run. Source-Commit: $sha. SHA256SUMS.txt enthält Prüfsummen. Testversion: keine bestätigte öffentliche Sicherheitsfreigabe oder GPU-Abnahme. Linux, falls enthalten, bleibt Teststand."
-            test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha" || {
-              # Draft release tags may only be created on publication. Create the exact ref first.
+            # Pre-create the exact tag before creating a draft release. Never move an existing tag.
+            if actual="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha 2>/dev/null)"; then
+              test "$actual" = "$sha"
+            else
               gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" >/dev/null
-            }
+            fi
+            test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
+            gh release create "$tag" --verify-tag --title "RenderFarm Studio $version – TEST-Archiv" --draft --prerelease --latest=false --notes "Unveränderte Artefakte des erfolgreichen Actions-Laufs $run. Source-Commit: $sha. SHA256SUMS.txt enthält Prüfsummen. Testversion: keine bestätigte öffentliche Sicherheitsfreigabe oder GPU-Abnahme. Linux, falls enthalten, bleibt Teststand."
             gh release upload "$tag" "$dir/assets/"*
             gh release download "$tag" --dir "$dir/verify"
             diff -qr "$dir/assets" "$dir/verify"
@@ -93,4 +104,20 @@ jobs:
             test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
             echo "Archived $tag at $sha"
           }
+          case "$EVENT_NAME" in
+            workflow_run)
+              [[ "$REQUEST_RUN" =~ ^[0-9]+$ ]]
+              REQUEST_VERSION="$(gh api "repos/$GH_REPO/actions/runs/$REQUEST_RUN/artifacts?per_page=100" | jq -er '[.artifacts[] | select(.expired == false and (.name | test("^RenderFarm-Studio-[0-9]+[.][0-9]+[.][0-9]+-Windows-TEST$"))) | .name | capture("^RenderFarm-Studio-(?<version>[0-9]+[.][0-9]+[.][0-9]+)-Windows-TEST$").version] | if length == 1 then .[0] else error("Expected one Windows package") end')"
+              ;;
+            push)
+              # One-time recovery of the verified pre-automation 0.9.17 run.
+              # Future edits do not archive it again once the release exists.
+              if gh release view v0.9.17-test --json isDraft --jq '.isDraft' 2>/dev/null | grep -qx false; then
+                echo "0.9.17 already archived; no bootstrap required."
+                exit 0
+              fi
+              REQUEST_VERSION=0.9.17
+              REQUEST_RUN=49371305358
+              ;;
+          esac
           archive "$REQUEST_VERSION" "$REQUEST_RUN"

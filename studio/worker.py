@@ -110,7 +110,19 @@ def queue_prompt_state(pid,base=None):
     if any(row[1]==pid for row in q['queue_pending']):return 'pending'
     return 'absent'
 
-def render(shared,job,progress,cancel_requested,stopping,base=None):
+def cancel_running_prompt(pid,base=None):
+    # The dedicated endpoint is atomic and scoped to one job. Never fall back
+    # to /interrupt, which is global on older ComfyUI versions.
+    import re
+    if not isinstance(pid,str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,128}',pid):raise ValueError('Ungueltige Prompt-ID')
+    try:
+        result=_post('/api/jobs/'+pid+'/cancel',{},timeout=12,base=base)
+        return isinstance(result,dict) and result.get('cancelled') is True
+    except urllib.error.HTTPError as exc:
+        if exc.code in (404,405,501):return False
+        raise
+
+def render(shared,job,progress,cancel_requested,stopping,base=None,monitor_release=None):
     opts={'base':base} if base else {}
     profile=job.get('profile','wan22_5b');wf=workflow(profile)
     ready=preflight(profile,**opts)
@@ -134,30 +146,36 @@ def render(shared,job,progress,cancel_requested,stopping,base=None):
     pid=response.get('prompt_id')
     if not pid:raise RuntimeError('ComfyUI hat Workflow abgelehnt: '+str(response.get('node_errors') or response)[:350])
     progress(0,'ComfyUI rendert (kein verlässlicher Prozentwert verfügbar)',prompt_id=pid)
-    start=time.monotonic();last_heartbeat=0;warned=False;absent_count=0;delete_sent=False
+    start=time.monotonic();last_heartbeat=0;warned=False;absent_count=0;delete_sent=False;interrupt_sent=False
     while time.monotonic()-start<7200:
         # Worker stop = pause new tasks, do not globally interrupt ComfyUI.
+        if monitor_release and monitor_release(pid):return {'cancelled':True,'note':'Lokaler Benutzer hat Renderstopp bestaetigt; Worker-Ueberwachung beendet.'}
         if cancel_requested() and not warned:
             warned=True
-            progress(0,'Storno angefordert. Laufender ComfyUI-Job wird NICHT global unterbrochen.',prompt_id=pid,state='CANCEL_REQUESTED')
+            progress(0,'Storno angefordert; eigener Prompt wird gezielt abgebrochen, wenn unterstützt.',prompt_id=pid,state='CANCEL_REQUESTED')
         if time.monotonic()-last_heartbeat>8:
             progress(0,'GPU arbeitet; Fortschritt wird erst bei Ergebnis bestätigt' if not warned else 'Storno wartet auf sicheren Abschluss',prompt_id=pid,state='CANCEL_REQUESTED' if warned else 'RUNNING')
             last_heartbeat=time.monotonic()
         try:history=_get('/history/'+pid,timeout=12,**opts)
         except (urllib.error.URLError,OSError,TimeoutError):
-            time.sleep(3);continue
+            history=None
+            if not warned:time.sleep(3);continue
         record=(history or {}).get(pid)
         if warned and not record:
             try:
                 position=queue_prompt_state(pid,base=base)
                 if position=='pending' and not delete_sent:
                     _post('/queue',{'delete':[pid]},**opts);delete_sent=True
+                if position=='running' and not interrupt_sent:
+                    cancel_running_prompt(pid,base=base);interrupt_sent=True
                 absent_count=absent_count+1 if position=='absent' else 0
                 if absent_count>=2:return {'cancelled':True,'note':'Storno abgeschlossen: eigener Prompt nicht mehr in der ComfyUI-Queue; kein Ergebnis vorhanden.'}
             except (OSError,ValueError,TypeError,KeyError):absent_count=0
         if record:
             status=record.get('status') or {}
-            if status.get('status_str')=='error':raise RuntimeError('ComfyUI-Fehler: '+str(status.get('messages',[]))[:240])
+            if status.get('status_str')=='error':
+                if warned and queue_prompt_state(pid,base=base)=='absent':return {'cancelled':True,'note':'ComfyUI meldet Abschluss nach Storno.'}
+                raise RuntimeError('ComfyUI-Fehler: '+str(status.get('messages',[]))[:240])
             out=[]
             for outputs in (record.get('outputs') or {}).values():
                 for key in ('videos','gifs','images'):out.extend(outputs.get(key) or [])
@@ -197,7 +215,11 @@ def video_job_endpoint(job,cfg):
 
 class Worker:
     def __init__(self,get_config):
-        self.get_config=get_config;self.stop=threading.Event();self.thread=None;self.last_error='';self.active_job=None
+        self.get_config=get_config;self.stop=threading.Event();self.thread=None;self.last_error='';self.active_job=None;self.monitor_job=None;self.monitor_lock=threading.Lock();self.release_monitor=threading.Event()
+    def request_monitor_release(self,jid):
+        with self.monitor_lock:
+            if self.active_job!=jid or self.monitor_job!=jid:raise ValueError('Auftrag ist nicht in der lokalen Renderüberwachung; bitte Status erneut prüfen.')
+            self.stop.set();self.release_monitor.set()
     def running(self):return bool(self.thread and self.thread.is_alive())
     def start(self):
         if self.running():
@@ -214,7 +236,7 @@ class Worker:
                 station=cfg['station_id']
                 atomic_json(root/'stations'/(station+'.json'),{
                     'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.20-unified','last_seen':utc(),
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.21-unified','last_seen':utc(),
                     'online':True,'busy':self.active_job,'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
             except (OSError,ValueError,TypeError) as exc:self.last_error=str(exc)
             time.sleep(12)
@@ -225,7 +247,7 @@ class Worker:
             try:
                 root=ensure(shared)
                 atomic_json(root/'stations'/(station+'.json'),{'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.20-unified','last_seen':utc(),'online':True,'busy':self.active_job,
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.21-unified','last_seen':utc(),'online':True,'busy':self.active_job,
                     'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
                 for job in list_jobs(shared):
                     if self.stop.is_set():break
@@ -262,7 +284,12 @@ class Worker:
                         elif job['kind']=='comfy_video':
                             opts={}
                             if base:opts={'base':base}
-                            outcome=render(shared,job,update,lambda:(folder/'cancel.json').exists(),self.stop,**opts)
+                            def monitor_release(pid):
+                                with self.monitor_lock:
+                                    self.monitor_job=jid
+                                    return self.release_monitor.is_set()
+                            with self.monitor_lock:self.release_monitor.clear();self.monitor_job=None
+                            outcome=render(shared,job,update,lambda:(folder/'cancel.json').exists(),self.stop,monitor_release=monitor_release,**opts)
                             if outcome.get('cancelled'):update(0,outcome['note'],'CANCELLED')
                             else:
                                 note='Video: '+outcome['output']
@@ -270,6 +297,7 @@ class Worker:
                                 update(100,note,'CANCELLED' if outcome.get('late_cancel') else 'DONE',output=outcome['output'])
                         else:raise ValueError('Unbekannter Jobtyp')
                     except Exception as exc:update(0,str(exc)[:400],'ERROR')
-                    finally:self.active_job=None
+                    finally:
+                        with self.monitor_lock:self.monitor_job=None;self.release_monitor.clear();self.active_job=None
             except (OSError,ValueError,TypeError) as exc:self.last_error=str(exc)
             self.stop.wait(2)

@@ -3,7 +3,7 @@ from pathlib import Path
 import sys, shutil, os, platform, argparse, subprocess, hashlib, json, tempfile, urllib.request, urllib.error, time
 
 SRC=Path(__file__).resolve().parent
-VERSION='0.9.13-unified'
+VERSION='0.9.14-unified'
 ROOT=Path.home()/'RenderFarmStudioUnified'
 STABLE=ROOT/'app'
 FILES=['install.py','project_import.py','update_hub.py','service_lifecycle.py','service_manager.py','app.py','identity.py','desktop_dialog.py','desktop_browser.py','windows_explorer_picker.py','hardware.py','farm_core.py','farm_setup.py','farm_social.py',
@@ -192,15 +192,62 @@ def install(desktop='keep'):
     print(f'Dateien neu/aktualisiert: {changed}. Modelle, NAS, Konfiguration, Jobs und alte Installationen wurden nicht geloescht.')
     return dst
 
+def is_elevated():
+    if platform.system()!='Windows':return False
+    try:
+        import ctypes
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:return True
+
+def restart_studio(dst):
+    if platform.system()!='Windows':return False
+    if is_elevated():
+        print('Update installiert. Bitte RenderFarm normal ueber das Startmenue starten (Installer war erhoeht).')
+        return False
+    pyw=_windows_pythonw()
+    if pyw is None:raise RuntimeError('pythonw.exe fehlt; bitte ueber Startmenue starten.')
+    subprocess.Popen([str(pyw),str(dst/'launcher.pyw')],cwd=str(dst))
+    from service_lifecycle import build_info
+    until=time.monotonic()+25
+    while time.monotonic()<until:
+        info=build_info(8765,timeout=.5)
+        if info and info.get('product')=='renderfarm-studio' and info.get('version')==VERSION and os.path.normcase(str(Path(info.get('install_dir','')).resolve()))==os.path.normcase(str(dst.resolve())):
+            print('Neue RenderFarm-Version erfolgreich gestartet.')
+            return True
+        time.sleep(.5)
+    raise RuntimeError('Installation abgeschlossen, Neustart nicht bestaetigt. Startmenue und logs/start.log pruefen.')
+
+def apply_farm_update():
+    if platform.system()!='Windows' or is_elevated():raise RuntimeError('Farm-Update nur als normaler Windows-Benutzer.')
+    from service_manager import update_handoff
+    if update_handoff()!=0:raise RuntimeError('Alte RenderFarm konnte nicht sicher beendet werden. Kein Update gestartet.')
+    dst,existing=find_target()
+    if not existing:raise RuntimeError('Bestehende Installation nicht gefunden.')
+    dst=install('keep')
+    restart_studio(dst)
+
+def update_error_dialog(message):
+    if platform.system()=='Windows':
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None,str(message)[:600]+'\nDetails: RenderFarmStudioUnified/logs/update.log','RenderFarm Studio – Update',0x10)
+        except Exception:pass
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--mode',action='store_true')
     parser.add_argument('--desktop',choices=['yes','no','keep'],default='keep')
+    parser.add_argument('--restart',action='store_true')
+    parser.add_argument('--farm-update',action='store_true')
     args=parser.parse_args()
     try:
-        if args.mode:
+        if args.farm_update:apply_farm_update()
+        elif args.mode:
             print('UPDATE' if find_target()[1] else 'FIRST')
-        else:install(args.desktop)
+        else:
+            dst=install(args.desktop)
+            if args.restart:restart_studio(dst)
     except Exception as exc:
         print('INSTALLATION GESTOPPT:',exc)
+        if args.farm_update:update_error_dialog(exc)
         raise SystemExit(1)

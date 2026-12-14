@@ -2,7 +2,7 @@
 from pathlib import Path
 import json, os, secrets, tempfile, time, urllib.request, urllib.error, socket
 
-VERSION = "0.9.13-unified"
+VERSION = "0.9.14-unified"
 RUNTIME = Path.home() / "RenderFarmStudioUnified" / "runtime"
 RECORD = RUNTIME / "service.json"
 
@@ -73,8 +73,13 @@ def stop_owned_service():
     if rec is None:return (False,"Keine steuerbare RenderFarm gefunden. Aeltere Alphas bitte einmal manuell beenden.")
     port=rec["port"]
     info=build_info(port)
-    if not info or info.get("instance")!=rec.get("instance") or info.get("install_dir")!=rec.get("install_dir"):
-        return (False,"Dienstkennung stimmt nicht mit dem aktiven Prozess ueberein. Kein Eingriff.")
+    if not info or info.get("product")!="renderfarm-studio" or not rec.get("instance") or info.get("instance")!=rec.get("instance"):
+        return (False,"Dienstkennung stimmt nicht mit dem aktiven Prozess ueberein. In der alten RenderFarm auf Beenden klicken; danach Installer erneut starten. Kein Eingriff.")
+    try:
+        same_path=bool(info.get("install_dir") and rec.get("install_dir")) and os.path.normcase(str(Path(info["install_dir"]).resolve()))==os.path.normcase(str(Path(rec["install_dir"]).resolve()))
+    except (OSError,ValueError,TypeError,RuntimeError):same_path=False
+    if not same_path:
+        return (False,"Installationspfad stimmt nicht ueberein. Alte RenderFarm ueber Beenden schliessen; danach Installer erneut starten. Kein Eingriff.")
     try:
         payload=json.dumps({"action":"stop"}).encode('utf-8')
         req=urllib.request.Request(f'http://127.0.0.1:{port}/api/service/shutdown',data=payload,method="POST",

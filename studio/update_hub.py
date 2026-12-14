@@ -61,3 +61,86 @@ def download_path(root):
         for chunk in iter(lambda:f.read(1024**2),b''):hh.update(chunk)
     if hh.hexdigest()!=info['sha256']:raise ValueError('Updatepaket stimmt nicht mit der Ankuendigung ueberein')
     return path,info
+
+
+# Automatic installation is limited to official, published, exact GitHub release assets.
+# NAS announcement and its digest alone are not authorization to execute a package.
+OFFICIAL_REPO='derstyle/RenderFarm-Studio'
+
+def numeric_version(value):
+    match=re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:-unified)?',str(value))
+    if not match:raise ValueError('Ungueltige Updateversion')
+    return tuple(map(int,match.groups()))
+
+def official_digest(version):
+    import json,urllib.request
+    if not re.fullmatch(r'\d+\.\d+\.\d+',version):raise ValueError('Nur offizielle Versionsnummern erlaubt')
+    # Fixed origin and repository; no URL from NAS metadata.
+    url=f'https://api.github.com/repos/{OFFICIAL_REPO}/releases/tags/v{version}-test'
+    req=urllib.request.Request(url,headers={'Accept':'application/vnd.github+json','User-Agent':'RenderFarm-Studio-Update'})
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs):return None
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as response:
+            data=json.loads(response.read(2*1024*1024))
+    except (OSError,ValueError,TypeError) as e:
+        raise ValueError('Offizielles Release nicht abrufbar. Nur manuelles Update moeglich.') from e
+    if not isinstance(data,dict) or data.get('draft') is not False or data.get('tag_name')!=f'v{version}-test':
+        raise ValueError('Offizielles Release nicht verifiziert')
+    name=f'RenderFarm-Studio-{version}-Windows-TEST.zip'
+    assets=[a for a in data.get('assets',[]) if isinstance(a,dict) and a.get('name')==name and a.get('state')=='uploaded']
+    if len(assets)!=1:raise ValueError('Offizielles Windows-Releasepaket fehlt')
+    digest=assets[0].get('digest','')
+    if not isinstance(digest,str) or not re.fullmatch(r'sha256:[a-f0-9]{64}',digest):raise ValueError('Offizielle Paketpruefsumme fehlt')
+    size=assets[0].get('size')
+    if type(size) is not int or not 0<size<=MAX_ZIP:raise ValueError('Offizielle Paketgroesse ungueltig')
+    return digest[7:],size
+
+def extract_verified_zip(source,target,version):
+    import stat
+    from pathlib import PurePosixPath
+    prefix=f'RenderFarm-Studio-{version}'
+    target=Path(target)
+    with ZipFile(source) as z:
+        items=z.infolist()
+        if len(items)>6000 or sum(i.file_size for i in items)>512*1024*1024:raise ValueError('Updatearchiv zu gross')
+        seen=set()
+        for i in items:
+            raw=i.filename;parts=PurePosixPath(raw).parts
+            if not parts or parts[0]!=prefix or '\\' in raw or any(x in ('.','..') or ':' in x or x.endswith(('.', ' ')) for x in raw.rstrip('/').split('/')) or raw.startswith('/') or stat.S_ISLNK(i.external_attr>>16):
+                raise ValueError('Ungueltiger Archivpfad')
+            key=raw.rstrip('/').casefold()
+            if key in seen:raise ValueError('Doppelter Archivpfad')
+            seen.add(key)
+            dst=target.joinpath(*parts)
+            if not dst.resolve().is_relative_to(target.resolve()):raise ValueError('Ungueltiger Archivpfad')
+            if i.is_dir():dst.mkdir(parents=True,exist_ok=True)
+            else:
+                dst.parent.mkdir(parents=True,exist_ok=True)
+                with z.open(i) as src,dst.open('xb') as out:shutil.copyfileobj(src,out)
+    folder=target/prefix
+    for name in ('app.py','install.py','service_manager.py','INSTALL_WINDOWS.cmd','launcher.pyw'):
+        if not (folder/name).is_file():raise ValueError('Updatepaket unvollstaendig')
+    return folder
+
+def stage_verified_update(root,version,digest,installed):
+    import tempfile
+    if numeric_version(version)<=numeric_version(installed):raise ValueError('Update muss neuer als installierte Version sein')
+    if not isinstance(digest,str) or not re.fullmatch(r'[a-f0-9]{64}',digest):raise ValueError('Ungueltige Pruefsumme')
+    path,info=download_path(root)
+    if info.get('version')!=version or info.get('sha256')!=digest:raise ValueError('Updateangebot hat sich geaendert. Bitte neu pruefen.')
+    expected,size=official_digest(version)
+    if expected!=digest or size!=info.get('size'):raise ValueError('NAS-Paket entspricht nicht dem offiziellen GitHub-Release. Automatische Installation gesperrt.')
+    temp=Path(tempfile.mkdtemp(prefix='rf-verified-update-'))
+    try:
+        local=temp/'package.zip';h=hashlib.sha256();count=0
+        with path.open('rb') as src,local.open('xb') as dst:
+            for chunk in iter(lambda:src.read(1024**2),b''):
+                count+=len(chunk)
+                if count>size:raise ValueError('Paketgroesse geaendert')
+                h.update(chunk);dst.write(chunk)
+        if count!=size or h.hexdigest()!=expected:raise ValueError('Paket wurde veraendert')
+        return extract_verified_zip(local,temp,version)
+    except Exception:
+        shutil.rmtree(temp,ignore_errors=True)
+        raise

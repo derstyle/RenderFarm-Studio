@@ -24,7 +24,7 @@ if errorlevel 1 (
  pause
  exit /b 1
 )
-echo RenderFarm Studio 0.9.13 - Geordnetes Update, ein Installationsordner
+echo RenderFarm Studio 0.9.14 - Geordnetes Update, ein Installationsordner
 echo Keine allgemeine PowerShell-Prozesssuche und kein taskkill.
 %PY_CMD% service_manager.py update
 if errorlevel 1 (
@@ -37,7 +37,7 @@ for /f "delims=" %%A in ('%PY_CMD% install.py --mode') do set "MODE=%%A"
 if "%MODE%"=="FIRST" (
  set "DESKTOP=yes"
 )
-%PY_CMD% install.py --desktop %DESKTOP%
+%PY_CMD% install.py --desktop %DESKTOP% --restart
 if errorlevel 1 (
  echo Installation nicht abgeschlossen.
  pause
@@ -49,6 +49,6 @@ if not exist "%RF_SHORTCUT%" (
  pause
  exit /b 1
 )
-echo Bitte RenderFarm Studio bewusst ueber das Startmenue starten.
-echo Update installiert. Neue Version: 0.9.13. Studio kann in der App mit Beenden beendet werden.
+echo Falls der automatische Start nicht moeglich war: RenderFarm Studio ueber das Startmenue starten.
+echo Update installiert. Neue Version: 0.9.14. Studio kann in der App mit Beenden beendet werden.
 endlocal

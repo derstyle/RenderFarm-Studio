@@ -1,4 +1,4 @@
-"""RenderFarm Studio Unified 0.9.17: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.18: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
@@ -27,7 +27,7 @@ OLD_CFG=Path.home()/'.renderfarm_studio_unified_alpha07'/'config.json'
 OLDER_CFG=Path.home()/'.renderfarm_studio_unified_alpha06'/'config.json'
 SUPPORT_URL='https://buymeacoffee.com/dampfradlabs'
 PROJECT_URL='https://github.com/derstyle/RenderFarm-Studio'
-DEFAULT={'role':None,'shared_root':'','station_id':'rf'+uuid.uuid4().hex[:12], 'station_name':'Renderstation','onboarded':False,'model_policy':'manual','comfy_path':'','comfy_port':0,'comfy_autostart':False,'archive_root':'','archive_type':'local','shared_models_root':'','model_download_root':'','known_farms':[],'farm_history':{},'farm_preferences':{}}
+DEFAULT={'role':None,'shared_root':'','station_id':'rf'+uuid.uuid4().hex[:12], 'station_name':'Renderstation','onboarded':False,'model_policy':'manual','comfy_path':'','comfy_port':0,'comfy_autostart':False,'station_paused':False,'archive_root':'','archive_type':'local','shared_models_root':'','model_download_root':'','known_farms':[],'farm_history':{},'farm_preferences':{}}
 
 def load_cfg():
     data=load_json(CFG,None)
@@ -38,6 +38,7 @@ def load_cfg():
     data={**DEFAULT,**data}
     # Never inherit automatic GPU process startup from older builds.
     data['comfy_autostart']=False
+    data['station_paused']=data.get('station_paused') is True
     try:data['comfy_port']=valid_port(data.get('comfy_port'))
     except ValueError:data['comfy_port']=0
     if not isinstance(data.get('farm_history'),dict):data['farm_history']={}
@@ -89,6 +90,29 @@ SERVICE_INFO={}
 SERVER_REF={'server':None}
 UPDATE_LOCK=threading.Lock()
 UPDATE_PROCESS=None
+STATION_START_LOCK=threading.RLock()
+
+def station_action(action,nas_only=False):
+    with STATION_START_LOCK:
+        if CONFIG.get('role') not in ('worker','solo'):raise ValueError('Worker nur in Rolle Renderstation/Solo')
+        if action=='auto':
+            if CONFIG.get('role')!='worker' or not CONFIG.get('onboarded') or not CONFIG.get('shared_root') or CONFIG.get('station_paused') or SHUTTING_DOWN.is_set():return False
+            if WORKER.running():return not WORKER.stop.is_set()
+        elif action=='stop':
+            CONFIG['station_paused']=True
+            atomic_json(CFG,CONFIG)
+            WORKER.close();return False
+        elif action!='start':raise ValueError('Aktion unbekannt')
+        if not CONFIG.get('shared_root'):raise ValueError('Farm-Speicher zuerst verbinden')
+        if SHUTTING_DOWN.is_set():raise ValueError('RenderFarm wird beendet')
+        if WORKER.running() and WORKER.stop.is_set():raise ValueError('Pause wird noch abgeschlossen')
+        if not WORKER.running() and not nas_only:
+            COMFY_MANAGER.start(CONFIG.get('comfy_path',''),CONFIG.get('shared_models_root',''),CONFIG.get('comfy_port',0))
+        if action=='start':
+            CONFIG['station_paused']=False
+            atomic_json(CFG,CONFIG)
+        WORKER.start()
+        return True
 def cached_hardware():
     if LAST_HARDWARE['value'] is None:
         LAST_HARDWARE['value']=detect()
@@ -326,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.17-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.18-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             sync_identity(user)
@@ -383,7 +407,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/state':
             root=CONFIG['shared_root']
             members=list_members(root)
-            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.17-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.18-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -474,6 +498,8 @@ class Handler(BaseHTTPRequestHandler):
                 return respond(self,200,{'ok':True,'user':user},cookie_header(token,remember))
             except (ValueError,TypeError) as e:return respond(self,400,{'error':str(e)})
         if path=='/api/auth/logout':
+            with STATION_START_LOCK:
+                WORKER.close()
             SESSIONS.logout(self.headers.get('Cookie',''))
             return respond(self,200,{'ok':True},cookie_header(clear=True))
         if not self._user():return respond(self,401,{'error':'Bitte zuerst anmelden'})
@@ -528,7 +554,7 @@ class Handler(BaseHTTPRequestHandler):
                     if UPDATE_PROCESS is not None and UPDATE_PROCESS.poll() is None:raise ValueError('Update laeuft bereits')
                     root=CONFIG.get('shared_root','')
                     if not root:raise ValueError('Keine Farm verbunden')
-                    folder=stage_verified_update(root,str(payload.get('version','')),payload.get('sha256'),'0.9.17')
+                    folder=stage_verified_update(root,str(payload.get('version','')),payload.get('sha256'),'0.9.18')
                     if root!=CONFIG.get('shared_root') or WORKER.active_job or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Farm oder Jobstatus hat sich geaendert. Update erneut bestaetigen.')
                     logdir=Path.home()/'RenderFarmStudioUnified'/'logs';logdir.mkdir(parents=True,exist_ok=True)
                     with (logdir/'update.log').open('a',encoding='utf-8') as log:
@@ -732,17 +758,8 @@ class Handler(BaseHTTPRequestHandler):
                 d=DOWNLOAD_MANAGER.start(str(payload.get('model_id','')),discover(CONFIG.get('comfy_path','')),payload.get('license_ack') is True, CONFIG.get('model_download_root','') or None)
                 return respond(self,200,{'download':d})
             if path=='/api/worker':
-                if CONFIG['role'] not in ('solo','worker'):raise ValueError('Worker nur in Rolle Renderstation/Solo')
                 action=payload.get('action')
-                if action=='start':
-                    if not CONFIG['shared_root']:raise ValueError('Farm-Speicher zuerst verbinden')
-                    if not WORKER.running():
-                        # A deliberate Play click authorizes engine launch, not application boot.
-                        if payload.get('nas_only') is not True:
-                            COMFY_MANAGER.start(CONFIG.get('comfy_path',''),CONFIG.get('shared_models_root',''),CONFIG.get('comfy_port',0))
-                    WORKER.start()
-                elif action=='stop':WORKER.close()
-                else:raise ValueError('Aktion unbekannt')
+                station_action(action,payload.get('nas_only') is True)
                 return respond(self,200,{'worker_running':WORKER.running(),'pause_pending':WORKER.running() and WORKER.stop.is_set(),'note':('Pausieren vorgemerkt: aktueller GPU-Auftrag wird geschuetzt beendet' if WORKER.running() and WORKER.stop.is_set() else ('Station aktiv' if WORKER.running() else 'Station pausiert'))})
             if path=='/api/job':
                 if CONFIG['role'] not in ('sender','solo','worker'):raise ValueError('Zuerst Rolle einrichten')
@@ -777,7 +794,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.17 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.18 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     threading.Thread(target=presence_probe_loop,daemon=True).start()
     threading.Thread(target=farm_cleanup_loop,daemon=True).start()

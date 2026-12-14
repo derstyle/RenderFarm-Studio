@@ -18,7 +18,7 @@ class SafeStart093(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             cfg=Path(t)/'config.json';cfg.write_text(json.dumps({'comfy_autostart':True,'role':'worker','onboarded':True}))
             with patch.object(app,'CFG',cfg):self.assertFalse(app.load_cfg()['comfy_autostart'])
-    def test_explicit_worker_start_does_not_launch_comfy(self):
+    def test_explicit_worker_start_launches_comfy_but_boot_does_not(self):
         import app
         with tempfile.TemporaryDirectory() as t:
             s=ThreadingHTTPServer(('127.0.0.1',0),app.Handler);th=threading.Thread(target=s.serve_forever,daemon=True);th.start()
@@ -28,7 +28,8 @@ class SafeStart093(unittest.TestCase):
                 with urllib.request.urlopen(req,timeout=5) as r:return json.load(r)
             try:
                 with patch.dict(app.CONFIG,{'role':'worker','shared_root':t,'comfy_autostart':True}),patch.object(app.COMFY_MANAGER,'start',return_value={'reachable':True}) as start,patch.object(app.WORKER,'start') as worker:
-                    call('/api/worker',{'action':'start'});worker.assert_called_once();start.assert_not_called()
+                    call('/api/worker',{'action':'start'});worker.assert_called_once();start.assert_called_once()
+                    start.reset_mock();call('/api/worker',{'action':'start','nas_only':True});start.assert_not_called()
                     call('/api/comfy',{'action':'start'});start.assert_called_once()
                 with patch.dict(app.CONFIG,{'role':'sender'}),patch.object(app.COMFY_MANAGER,'start') as start:
                     with self.assertRaises(urllib.error.HTTPError) as err:call('/api/comfy',{'action':'start'})

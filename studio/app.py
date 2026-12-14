@@ -1,4 +1,4 @@
-"""RenderFarm Studio Unified 0.9.15: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.16: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
@@ -111,7 +111,7 @@ def station_setup_status(root):
     steps.append({'ok':bool(comfy.get('found')),'title':'ComfyUI-Installation erkennen',
                   'detail':comfy.get('path') or (comfy.get('url')+' antwortet; Installationspfad optional' if comfy.get('reachable') else 'ComfyUI Desktop/Portable nicht erkannt. Lokale Instanz starten oder Pfad wählen.')})
     steps.append({'ok':bool(comfy.get('reachable')),'title':'ComfyUI laeuft lokal',
-                  'detail':comfy.get('detail','ComfyUI prüfen')})
+                  'detail':comfy.get('detail','ComfyUI prüfen'),'action':'comfy_help' if not comfy.get('reachable') else None})
     path=cfg.get('shared_models_root','')
     if path:
         steps.append({'ok':bool(shared_models_dir(path)),'title':'Gemeinsame Modelle',
@@ -130,12 +130,12 @@ def station_setup_status(root):
         if fresh:
             note=LAST_PREFLIGHT['profiles'].get('wan22_5b',{}).get('detail','Noch nicht geprueft')
         else:
-            note='Bitte "ComfyUI / Modelle pruefen" anklicken; Nodes und Gewichte muessen mit dem echten ComfyUI abgeglichen werden.'
+            note='Automatische Prüfung bei aktivierter Station; alternativ ComfyUI / Modelle prüfen anklicken.'
         steps.append({'ok':ready_5b,'title':'Wan 2.2 5B · Modell & Nodes geprueft','detail':note})
     steps.append({'ok':WORKER.running() and not WORKER.stop.is_set(),'title':'Renderstation aktiviert','action':'worker_toggle',
                   'detail':'Pause angefordert – aktiver Job endet sicher' if WORKER.running() and WORKER.stop.is_set() else 'Worker aktiv – klicken zum Pausieren' if WORKER.running() else 'Station starten – hier klicken'})
     return {'steps':steps,'ready_to_render':bool(root and comfy.get('reachable') and WORKER.running() and not WORKER.stop.is_set() and ready_5b),
-            'note':'Renderbereit ist erst nach erfolgreicher Modell-/Node-Pruefung und echtem GPU-Test bestaetigt.'}
+            'comfy':comfy,'note':'Modelle und Nodes geprüft bedeutet noch keinen bestätigten GPU-Rendertest.'}
 
 def respond(handler,code,data,cookie=None):
     raw=json.dumps(data,ensure_ascii=False).encode('utf-8')
@@ -231,7 +231,9 @@ def presence_probe_loop():
                     if PRESENCE_PROBE.get('key')!=key or time.monotonic()-PRESENCE_PROBE['at']>=35:
                         comfy=COMFY_MANAGER.status(cfg.get('comfy_path',''),cfg.get('comfy_port',0))
                         d=preflight('wan22_5b',base=comfy['url']) if comfy.get('reachable') else {'ready':False,'detail':'ComfyUI nicht erreichbar'}
-                        if key==presence_probe_key(CONFIG):PRESENCE_PROBE.update(key=key,at=time.monotonic(),ready=bool(d.get('ready')),note=d.get('detail','Modellstatus unbekannt'))
+                        if key==presence_probe_key(CONFIG):
+                            PRESENCE_PROBE.update(key=key,at=time.monotonic(),ready=bool(d.get('ready')),note=d.get('detail','Modellstatus unbekannt'))
+                            LAST_PREFLIGHT.update(checked_at=time.monotonic(),profiles={'wan22_5b':d},url=comfy.get('url',''))
                 else:PRESENCE_PROBE.update(key=None,at=0,ready=False,note='Worker pausiert')
             except Exception:
                 PRESENCE_PROBE.update(key=None,at=0,ready=False,note='ComfyUI-Prüfung fehlgeschlagen')
@@ -314,7 +316,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.15-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.16-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             sync_identity(user)
@@ -365,13 +367,13 @@ class Handler(BaseHTTPRequestHandler):
                 'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),
                 'update_notice':current(root),'worker_running':WORKER.running(),
                 'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),
-                'active_job':WORKER.active_job,'station_setup':station_setup_status(root),
+                'active_job':WORKER.active_job,'worker_error':WORKER.last_error,'station_setup':station_setup_status(root),
                 'station_id':CONFIG.get('station_id'),'shared_root':root,
                 'chat':list_messages(root,limit=40),'server_time':__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()})
         if path=='/api/state':
             root=CONFIG['shared_root']
             members=list_members(root)
-            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.15-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.16-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -516,7 +518,7 @@ class Handler(BaseHTTPRequestHandler):
                     if UPDATE_PROCESS is not None and UPDATE_PROCESS.poll() is None:raise ValueError('Update laeuft bereits')
                     root=CONFIG.get('shared_root','')
                     if not root:raise ValueError('Keine Farm verbunden')
-                    folder=stage_verified_update(root,str(payload.get('version','')),payload.get('sha256'),'0.9.15')
+                    folder=stage_verified_update(root,str(payload.get('version','')),payload.get('sha256'),'0.9.16')
                     if root!=CONFIG.get('shared_root') or WORKER.active_job or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Farm oder Jobstatus hat sich geaendert. Update erneut bestaetigen.')
                     logdir=Path.home()/'RenderFarmStudioUnified'/'logs';logdir.mkdir(parents=True,exist_ok=True)
                     with (logdir/'update.log').open('a',encoding='utf-8') as log:
@@ -724,6 +726,10 @@ class Handler(BaseHTTPRequestHandler):
                 action=payload.get('action')
                 if action=='start':
                     if not CONFIG['shared_root']:raise ValueError('Farm-Speicher zuerst verbinden')
+                    if not WORKER.running():
+                        # A deliberate Play click authorizes engine launch, not application boot.
+                        if payload.get('nas_only') is not True:
+                            COMFY_MANAGER.start(CONFIG.get('comfy_path',''),CONFIG.get('shared_models_root',''),CONFIG.get('comfy_port',0))
                     WORKER.start()
                 elif action=='stop':WORKER.close()
                 else:raise ValueError('Aktion unbekannt')
@@ -761,7 +767,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.15 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.16 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     threading.Thread(target=presence_probe_loop,daemon=True).start()
     threading.Thread(target=farm_cleanup_loop,daemon=True).start()

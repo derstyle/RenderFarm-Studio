@@ -229,12 +229,15 @@ class ComfyManager:
         elif endpoint['reachable']:note='ComfyUI antwortet auf '+endpoint['url']
         elif mode=='desktop':
             if self.desktop_requested_at is not None and time.monotonic()-self.desktop_requested_at<120:
-                note='Comfy Desktop gestartet; warte auf lokale API. Falls Dashboard offen bleibt, lokale Instanz starten und Auto-restart last instance on launch aktivieren.'
+                note='Comfy Desktop geöffnet. Warte auf die lokale Renderengine; wenn nur Home/Builds sichtbar ist, Anleitung unten befolgen.'
+            elif self.desktop_requested_at is not None:
+                note='Desktop geöffnet, lokale API noch nicht erreichbar. Build starten oder lokalen Port prüfen. Anleitung unten.'
             elif not note:
-                note='Comfy Desktop erkannt. Startknopf öffnet Desktop; einmalig lokale Instanz als automatischen Start konfigurieren.'
+                note='Comfy Desktop erkannt. Startknopf öffnet Desktop; Auto start einmal am lokalen Build einstellen.'
         elif self.process is not None and self.process.poll() is not None:note='ComfyUI beendet. Startlog: '+str(CONFIG_DIR/'comfy-start.log')
         return {**endpoint,'found':bool(root or desktop['found'] or endpoint['reachable']),'path':str(root) if root else desktop['path'],
                 'mode':mode,'model_roots':[str(p) for p in desktop['model_roots']],'managed_running':running,'desktop_start_pending':mode=='desktop' and self.desktop_requested_at is not None and time.monotonic()-self.desktop_requested_at<120 and not endpoint['reachable'],
+                'start_pending':not endpoint['reachable'] and (running or (mode=='desktop' and self.desktop_requested_at is not None and time.monotonic()-self.desktop_requested_at<120)),
                 'detail':note or 'ComfyUI noch nicht gestartet'}
     def start(self,hint='', shared_models='',port=0):
         with self.lock:

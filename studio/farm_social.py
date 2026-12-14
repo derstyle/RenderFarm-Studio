@@ -163,7 +163,7 @@ def write_presence(shared,station,name,role,worker_running=False,busy=None,comfy
     d={'station':station,'name':_safe_label(name,40),'role':role,'worker_running':bool(worker_running),
        'online':True,'busy':busy if isinstance(busy,str) and re.fullmatch('[a-f0-9]{32}',busy) else None,
        'comfy_ready':bool(comfy_ready),'ready_note':str(readiness_note or '')[:240],
-       'app_version':'0.9.15-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
+       'app_version':'0.9.16-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
     if model_inventory is not None:
         d['model_inventory']=model_inventory
         d['inventory_checked_at']=inventory_checked_at or d['last_seen']

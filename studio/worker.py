@@ -143,6 +143,15 @@ def render(shared,job,progress,cancel_requested,stopping,base=None):
         time.sleep(3)
     raise TimeoutError('ComfyUI meldet nach 2 Stunden noch kein Ergebnis; manueller Check erforderlich')
 
+def video_job_endpoint(job,cfg):
+    """Check eligibility before claiming. Connectivity jobs never need GPU or ComfyUI."""
+    from comfy_service import resolve_endpoint
+    endpoint=resolve_endpoint(cfg.get('comfy_port',0))
+    if not endpoint['reachable']:return '', 'Warte auf eindeutigen lokalen ComfyUI-Server'
+    profile=job.get('profile','wan22_5b')
+    result=preflight(profile,base=endpoint['url'])
+    return (endpoint['url'],'') if result.get('ready') else ('',result.get('detail','Modelle fehlen'))
+
 class Worker:
     def __init__(self,get_config):
         self.get_config=get_config;self.stop=threading.Event();self.thread=None;self.last_error='';self.active_job=None
@@ -162,17 +171,18 @@ class Worker:
                 station=cfg['station_id']
                 atomic_json(root/'stations'/(station+'.json'),{
                     'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.15-unified','last_seen':utc(),
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.16-unified','last_seen':utc(),
                     'online':True,'busy':self.active_job,'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
             except (OSError,ValueError,TypeError) as exc:self.last_error=str(exc)
             time.sleep(12)
     def loop(self):
+        checks={}
         while not self.stop.is_set():
             cfg=self.get_config();shared=cfg.get('shared_root');station=cfg['station_id']
             try:
                 root=ensure(shared)
                 atomic_json(root/'stations'/(station+'.json'),{'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.15-unified','last_seen':utc(),'online':True,'busy':self.active_job,
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.16-unified','last_seen':utc(),'online':True,'busy':self.active_job,
                     'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
                 for job in list_jobs(shared):
                     if self.stop.is_set():break
@@ -180,6 +190,19 @@ class Worker:
                     state=(job.get('status') or {}).get('state') or job.get('state','PENDING')
                     if state!='PENDING':continue
                     jid=job['id'];folder=root/'queue'/jid
+                    base=''
+                    if job.get('kind')=='comfy_video' and 'comfy_port' in cfg:
+                        # Short negative cache avoids hammering the API while Desktop boots.
+                        key=(shared,cfg.get('comfy_port'),job.get('profile','wan22_5b'))
+                        old=checks.get(key)
+                        if old and time.monotonic()-old[0]<10 and not old[1]:
+                            self.last_error=old[2];continue
+                        try:base,note=video_job_endpoint(job,cfg)
+                        except (OSError,ValueError,TypeError,KeyError) as exc:base,note='',str(exc)[:240]
+                        checks={key:(time.monotonic(),base,note)}
+                        if not base:self.last_error=note;continue
+                        self.last_error=''
+                    if self.stop.is_set():break
                     if not claim(shared,jid,station):continue
                     self.active_job=jid
                     started=utc()
@@ -195,11 +218,7 @@ class Worker:
                             update(100,'Dateiübertragung bestätigt; kein KI-Video erzeugt','DONE',output=name)
                         elif job['kind']=='comfy_video':
                             opts={}
-                            if 'comfy_port' in cfg:
-                                from comfy_service import resolve_endpoint
-                                endpoint=resolve_endpoint(cfg['comfy_port'])
-                                if not endpoint['reachable']:raise RuntimeError('Kein eindeutiger lokaler ComfyUI-Server. Modelle & Installation prüfen.')
-                                opts={'base':endpoint['url']}
+                            if base:opts={'base':base}
                             outcome=render(shared,job,update,lambda:(folder/'cancel.json').exists(),self.stop,**opts)
                             if outcome.get('cancelled'):update(0,outcome['note'],'CANCELLED')
                             else:

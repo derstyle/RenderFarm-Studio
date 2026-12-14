@@ -25,20 +25,38 @@ def workflow(profile):
         raise ValueError('Workflow im Paket ungültig')
     return doc
 
+_PREFLIGHT_LOCK=threading.RLock()
+_PREFLIGHT_CACHE={}
+
 def preflight(profile,base=None):
+    with _PREFLIGHT_LOCK:
+        return _preflight(profile,base)
+
+def cached_preflight(profile,base=None):
+    key=(profile,base or COMFY)
+    with _PREFLIGHT_LOCK:
+        old=_PREFLIGHT_CACHE.get(key)
+        if old and time.monotonic()-old[0]<10:return dict(old[1])
+        result=preflight(profile,base=base)
+        if len(_PREFLIGHT_CACHE)>=16:_PREFLIGHT_CACHE.clear()
+        _PREFLIGHT_CACHE[key]=(time.monotonic(),result)
+        return dict(result)
+
+def _preflight(profile,base=None):
     """Verify local ComfyUI node classes and required model filenames; never download."""
     wf=workflow(profile)
     try:
         info=_get('/object_info',timeout=14,**({'base':base} if base else {}))
     except (OSError,ValueError,urllib.error.URLError,TimeoutError) as e:
         return {'ready':False,'detail':'ComfyUI nicht erreichbar: '+str(e)[:160]}
+    if not isinstance(info,dict):return {'ready':False,'detail':'ComfyUI API lieferte keine gültigen Node-Daten'}
     missing=sorted(set(x['class_type'] for x in wf.values())-set(info))
     if missing:
         note='ComfyUI-Nodes fehlen: '+', '.join(missing)
         if 'UnetLoaderGGUF' in missing:
             note+=' · Wan 2.1 GGUF benoetigt die optionale Erweiterung ComfyUI-GGUF (city96). Wan 2.2 5B ist davon unabhaengig.'
         return {'ready':False,'detail':note}
-    missing_models=[]
+    missing_models=[];unverified=[];models=[]
     for node in wf.values():
         model_type=node['class_type'];inp=node.get('inputs',{})
         for key in ('unet_name','clip_name','vae_name'):
@@ -46,10 +64,14 @@ def preflight(profile,base=None):
             val=inp[key]
             if not isinstance(val,str):continue
             spec=(info.get(model_type,{}).get('input') or {}).get('required',{}).get(key)
-            if spec and isinstance(spec,list) and spec and isinstance(spec[0],list) and val not in spec[0]:
-                missing_models.append(f'{model_type}: {val}')
-    if missing_models:return {'ready':False,'detail':'Modelle nicht im lokalen ComfyUI gefunden: '+', '.join(missing_models)}
-    return {'ready':True,'detail':'Nodes und Modellnamen in ComfyUI erkannt; GPU-Rendertest noch offen'}
+            known=isinstance(spec,list) and bool(spec) and isinstance(spec[0],list)
+            ok=known and val in spec[0]
+            models.append({'name':val,'node':model_type,'state':'recognized' if ok else 'missing' if known else 'unverified'})
+            if not known:unverified.append(f'{model_type}: {val}')
+            elif not ok:missing_models.append(f'{model_type}: {val}')
+    if missing_models:return {'ready':False,'models':models,'detail':'Modelle nicht im lokalen ComfyUI gefunden: '+', '.join(missing_models)}
+    if unverified:return {'ready':False,'models':models,'detail':'Modellliste durch ComfyUI nicht bestätigt: '+', '.join(unverified)}
+    return {'ready':True,'models':models,'detail':'Nodes und Modellnamen in ComfyUI erkannt; GPU-Rendertest noch offen'}
 
 def _upload_image(path,base=None):
     path=Path(path);ext=path.suffix.lower()
@@ -149,7 +171,7 @@ def video_job_endpoint(job,cfg):
     endpoint=resolve_endpoint(cfg.get('comfy_port',0))
     if not endpoint['reachable']:return '', 'Warte auf eindeutigen lokalen ComfyUI-Server'
     profile=job.get('profile','wan22_5b')
-    result=preflight(profile,base=endpoint['url'])
+    result=cached_preflight(profile,base=endpoint['url'])
     return (endpoint['url'],'') if result.get('ready') else ('',result.get('detail','Modelle fehlen'))
 
 class Worker:
@@ -171,7 +193,7 @@ class Worker:
                 station=cfg['station_id']
                 atomic_json(root/'stations'/(station+'.json'),{
                     'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.16-unified','last_seen':utc(),
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.17-unified','last_seen':utc(),
                     'online':True,'busy':self.active_job,'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
             except (OSError,ValueError,TypeError) as exc:self.last_error=str(exc)
             time.sleep(12)
@@ -182,7 +204,7 @@ class Worker:
             try:
                 root=ensure(shared)
                 atomic_json(root/'stations'/(station+'.json'),{'station':station,'hostname':cfg.get('station_name',station),
-                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.16-unified','last_seen':utc(),'online':True,'busy':self.active_job,
+                    'platform':platform.system(),'protocol':PROTOCOL_VERSION,'app_version':'0.9.17-unified','last_seen':utc(),'online':True,'busy':self.active_job,
                     'inventory':cfg.get('_inventory',{}),'profiles':['wan21_gguf','wan22_5b']})
                 for job in list_jobs(shared):
                     if self.stop.is_set():break

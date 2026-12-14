@@ -17,7 +17,7 @@ def valid_port(value):
     if not 1<=port<=65535:raise ValueError('Port muss zwischen 1 und 65535 liegen')
     return port
 
-def probe(port,timeout=.55):
+def probe(port,timeout=3.0):
     # No proxy, redirects, external URL or server supplied host.
     try:
         opener=build_opener(ProxyHandler({}),_NoRedirect())
@@ -217,16 +217,30 @@ def shared_model_config(path):
 class ComfyManager:
     def __init__(self):
         self.lock=threading.RLock();self.process=None;self.note='';self.launched_at=None;self.desktop_process=None;self.desktop_requested_at=None
-    def status(self,hint='',port=0):
+        self.endpoint_lock=threading.Lock();self.endpoint_cache={};self.last_endpoint_success={}
+    def display_endpoint(self,port=0,force=False):
+        key=valid_port(port)
+        with self.endpoint_lock:
+            now=time.monotonic();cached=self.endpoint_cache.get(key)
+            if not force and cached and now-cached[0]<4:return dict(cached[1])
+            value=resolve_endpoint(key);now=time.monotonic()
+            if value['reachable']:self.last_endpoint_success[key]=(now,value['url'])
+            previous=self.last_endpoint_success.get(key)
+            recent=bool(previous and now-previous[0]<25 and not value['reachable'] and not value['ambiguous'])
+            value.update(rechecking=recent,last_confirmed_url=previous[1] if previous else '',connection_state='reachable' if value['reachable'] else 'ambiguous' if value['ambiguous'] else 'rechecking' if recent else 'unreachable')
+            self.endpoint_cache={key:(now,value)}
+            return dict(value)
+    def status(self,hint='',port=0,force=False):
         with self.lock:
             running=self.process is not None and self.process.poll() is None
             note=self.note
         root=discover(hint)
         desktop=desktop_info()
-        endpoint=resolve_endpoint(port)
+        endpoint=self.display_endpoint(port,force)
         mode='desktop' if desktop['found'] and (not hint or not root or is_desktop_root(root,desktop)) else 'portable_or_manual' if root else 'external' if endpoint['reachable'] else 'unknown'
         if endpoint['ambiguous']:note='Zwei lokale ComfyUI-Server antworten. Bitte den gewünschten Port speichern.'
         elif endpoint['reachable']:note='ComfyUI antwortet auf '+endpoint['url']
+        elif endpoint['rechecking']:note='ComfyUI antwortet verzögert. Letzte Verbindung: '+endpoint['last_confirmed_url']+' · erneute Prüfung, keine neue Jobfreigabe.'
         elif mode=='desktop':
             if self.desktop_requested_at is not None and time.monotonic()-self.desktop_requested_at<120:
                 note='Comfy Desktop geöffnet. Warte auf die lokale Renderengine; wenn nur Home/Builds sichtbar ist, Anleitung unten befolgen.'
@@ -241,8 +255,8 @@ class ComfyManager:
                 'detail':note or 'ComfyUI noch nicht gestartet'}
     def start(self,hint='', shared_models='',port=0):
         with self.lock:
-            stat=self.status(hint,port)
-            if stat['reachable'] or stat['ambiguous']:return stat
+            stat=self.status(hint,port,force=True)
+            if stat['reachable'] or stat['ambiguous'] or stat['rechecking']:return stat
             # Also check default endpoints before starting a manually configured server.
             other=resolve_endpoint()
             if other['reachable'] or other['ambiguous']:

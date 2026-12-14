@@ -19,11 +19,11 @@ class GuidedStart0916(unittest.TestCase):
                     self.assertFalse((folder/'state.json').exists())
                 finally:w.close();thr.join(5)
     def test_profile_missing_is_not_eligible(self):
-        with patch.object(comfy_service,'resolve_endpoint',return_value={'reachable':True,'url':'http://127.0.0.1:8000'}),patch.object(worker,'preflight',return_value={'ready':False,'detail':'Modelle fehlen'}) as pre:
+        with patch.object(comfy_service,'resolve_endpoint',return_value={'reachable':True,'url':'http://127.0.0.1:8000'}),patch.object(worker,'cached_preflight',return_value={'ready':False,'detail':'Modelle fehlen'}) as pre:
             self.assertEqual(worker.video_job_endpoint({'profile':'wan22_5b'},{'comfy_port':0}),('','Modelle fehlen'))
             pre.assert_called_once_with('wan22_5b',base='http://127.0.0.1:8000')
     def test_profile_available(self):
-        with patch.object(comfy_service,'resolve_endpoint',return_value={'reachable':True,'url':'http://127.0.0.1:8000'}),patch.object(worker,'preflight',return_value={'ready':True}):
+        with patch.object(comfy_service,'resolve_endpoint',return_value={'reachable':True,'url':'http://127.0.0.1:8000'}),patch.object(worker,'cached_preflight',return_value={'ready':True}):
             self.assertEqual(worker.video_job_endpoint({'profile':'wan22_5b'},{'comfy_port':0}),('http://127.0.0.1:8000',''))
     def test_help_in_both_views(self):
         html=(Path(__file__).resolve().parents[1]/'web/index.html').read_text(encoding='utf-8')

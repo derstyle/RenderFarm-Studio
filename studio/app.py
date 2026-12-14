@@ -269,7 +269,7 @@ def graceful_shutdown():
     """Never stop a live render; pause idle workers, remove presence, close HTTP server."""
     with SHUTDOWN_LOCK:
         if SHUTTING_DOWN.is_set():return False,'RenderFarm wird bereits beendet'
-        if MODEL_LIBRARY.busy:return False,'Modellimport läuft. Bitte erst abschließen.'
+        if MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':return False,'Modellimport oder Download läuft. Bitte erst abschließen.'
         if WORKER.active_job:return False,'Ein Renderjob laeuft. Bitte erst fertigstellen oder sicher abbrechen.'
         WORKER.close()
         if WORKER.thread and WORKER.thread.is_alive():WORKER.thread.join(timeout=4)
@@ -511,12 +511,13 @@ class Handler(BaseHTTPRequestHandler):
                 global UPDATE_PROCESS
                 if platform.system()!='Windows' or is_elevated():raise ValueError('Automatisches Update nur als normaler Windows-Benutzer.')
                 if payload.get('confirmed') is not True:raise ValueError('Lokale Zustimmung erforderlich')
-                if WORKER.active_job or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='running':raise ValueError('Aktiven Render-/Modellauftrag zuerst abschliessen.')
+                if WORKER.active_job or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Aktiven Render-/Modellauftrag zuerst abschliessen.')
                 with UPDATE_LOCK:
                     if UPDATE_PROCESS is not None and UPDATE_PROCESS.poll() is None:raise ValueError('Update laeuft bereits')
                     root=CONFIG.get('shared_root','')
                     if not root:raise ValueError('Keine Farm verbunden')
                     folder=stage_verified_update(root,str(payload.get('version','')),payload.get('sha256'),'0.9.14')
+                    if root!=CONFIG.get('shared_root') or WORKER.active_job or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Farm oder Jobstatus hat sich geaendert. Update erneut bestaetigen.')
                     logdir=Path.home()/'RenderFarmStudioUnified'/'logs';logdir.mkdir(parents=True,exist_ok=True)
                     with (logdir/'update.log').open('a',encoding='utf-8') as log:
                         UPDATE_PROCESS=subprocess.Popen([sys.executable,str(folder/'install.py'),'--farm-update'],cwd=str(folder),stdout=log,stderr=subprocess.STDOUT)

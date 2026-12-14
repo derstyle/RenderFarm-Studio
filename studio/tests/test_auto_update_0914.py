@@ -10,6 +10,18 @@ class AutoUpdate0914(unittest.TestCase):
             p=Path(t)/'package.zip';p.write_bytes(b'fake');digest=hashlib.sha256(b'fake').hexdigest()
             with patch.object(u,'download_path',return_value=(p,{'version':'0.9.15','sha256':digest,'size':4})),patch.object(u,'official_digest',return_value=('a'*64,4)):
                 with self.assertRaisesRegex(ValueError,'offiziellen'):u.stage_verified_update(t,'0.9.15',digest,'0.9.14')
+    def test_verified_package_staged(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/'package.zip'
+            with ZipFile(p,'w') as z:
+                for name in ('app.py','install.py','service_manager.py','INSTALL_WINDOWS.cmd','launcher.pyw'):
+                    z.writestr('RenderFarm-Studio-0.9.15/'+name,'test payload')
+            digest=hashlib.sha256(p.read_bytes()).hexdigest();size=p.stat().st_size
+            with patch.object(u,'download_path',return_value=(p,{'version':'0.9.15','sha256':digest,'size':size})),patch.object(u,'official_digest',return_value=(digest,size)):
+                folder=u.stage_verified_update(t,'0.9.15',digest,'0.9.14')
+                try:self.assertEqual((folder/'install.py').read_text(),'test payload')
+                finally:shutil.rmtree(folder.parent)
     def test_archive_path_rejected(self):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)/'x.zip'

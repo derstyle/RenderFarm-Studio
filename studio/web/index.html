@@ -266,7 +266,7 @@
  <h2 id="farmUpdateTitle">Neue RenderFarm-Version verfügbar</h2>
  <p id="farmUpdateIntro">Die Farm hat ein neues Paket angeboten.</p>
  <p class="lobby-muted">Nach deiner Zustimmung wird ein offizielles GitHub-Releasepaket geprüft, lokal installiert und RenderFarm neu gestartet. Aktive Renderjobs bleiben geschützt. Entwicklungsbuilds ohne offizielles Release weiterhin manuell installieren.</p>
- <div class="actions" style="justify-content:flex-end"><button class="btn ghost" onclick="dismissUpdateNotice()">Später</button><button class="btn" onclick="downloadFarmUpdate()">Nur herunterladen</button><button class="btn primary" id="farmInstallNow" onclick="installFarmUpdate()">Installieren &amp; neu starten</button></div><p id="farmInstallStatus" class="sub" role="status"></p><div></div>
+ <div class="actions" style="justify-content:flex-end"><button class="btn ghost" onclick="dismissUpdateNotice()">Später</button><button class="btn" onclick="downloadFarmUpdate()">Nur herunterladen</button><button class="btn primary" id="farmInstallNow" onclick="installFarmUpdate()">Installieren &amp; neu starten</button></div><p id="farmInstallStatus" class="sub" role="status"></p>
  </div></div>
 <div class="overlay" id="graphicOverlay"><div class="dialog"><button class="btn dialog-close" onclick="document.getElementById('graphicOverlay').classList.remove('on')">✕ Schließen</button><img id="bigGraphic" alt="Infografik"></div></div>
 <script>
@@ -653,6 +653,7 @@ function isNewerVersion(offered,installed='0.9.14'){
  const parse=v=>(String(v||'').match(/^\d+\.\d+\.\d+/)||['0.0.0'])[0].split('.').map(Number);
  const a=parse(offered),b=parse(installed);return a.some((v,i)=>v>b[i] && a.slice(0,i).every((x,j)=>x===b[j]));
 }
+let shownFarmUpdate=null;
 function checkUpdatePopup(notice){
  const popup=$('farmUpdatePopup');if(!popup)return;
  if(!notice||!isNewerVersion(notice.version))return;
@@ -663,6 +664,7 @@ function checkUpdatePopup(notice){
  if(dismissed)return;
  $('farmUpdateTitle').textContent='RenderFarm Studio '+notice.version+' verfügbar';
  $('farmUpdateIntro').textContent='Ein Mitglied dieser Farm hat ein Update angeboten. Größe: '+(Number(notice.size||0)/1048576).toFixed(1)+' MiB. '+(notice.notes||'');
+ shownFarmUpdate={version:notice.version,sha256:notice.sha256};$('farmInstallNow').disabled=false;$('farmInstallStatus').textContent='';
  popup.classList.remove('hide');
 }
 function dismissUpdateNotice(){
@@ -670,7 +672,7 @@ function dismissUpdateNotice(){
  $('farmUpdatePopup').classList.add('hide');
 }
 function downloadFarmUpdate(){dismissUpdateNotice();window.location.href='/api/update/download';}
-async function installFarmUpdate(){const n=last?.update_notice;if(!n)return;const b=$('farmInstallNow'),e=$('farmInstallStatus');b.disabled=true;e.textContent='Offizielles Paket wird geprüft …';try{const r=await api('/api/update/install','POST',{confirmed:true,version:n.version,sha256:n.sha256});e.textContent=r.note;dismissUpdateNotice()}catch(err){e.textContent=err.message;b.disabled=false}}
+async function installFarmUpdate(){const n=shownFarmUpdate;if(!n)return;const b=$('farmInstallNow'),e=$('farmInstallStatus');b.disabled=true;e.textContent='Offizielles Paket wird geprüft …';try{const r=await api('/api/update/install','POST',{confirmed:true,version:n.version,sha256:n.sha256});e.textContent=r.note;dismissUpdateNotice()}catch(err){e.textContent=err.message;b.disabled=false}}
 function reopenFarmUpdate(){if(!last?.update_notice)return;updateNoticeKey='';try{sessionStorage.removeItem('rf-update-dismissed:'+String(last.update_notice.sha256||last.update_notice.version))}catch(e){}checkUpdatePopup(last.update_notice)}
 function toggleFarmEditor(open){const form=$('farmEditForm');if(open===undefined)open=form.classList.contains('hide');
  if(open){const p=last?.farm_profile||{};

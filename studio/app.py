@@ -789,8 +789,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not root or WORKER.active_job!=jid:raise ValueError('Kein passender lokaler aktiver Auftrag')
                 with STATION_START_LOCK:
                     cancel(root,jid)
-                    WORKER.request_monitor_release(jid)
                     CONFIG['station_paused']=True;atomic_json(CFG,CONFIG)
+                    WORKER.request_monitor_release(jid)
                 return respond(self,200,{'ok':True,'note':'Lokale Überwachung wird beendet; Station pausiert. Sobald der Worker frei ist, kann das Update starten.'})
             if path=='/api/job/finalize-cancel':
                 if CONFIG.get('role')=='worker':
@@ -801,7 +801,7 @@ class Handler(BaseHTTPRequestHandler):
                 return respond(self,200,{'ok':True,'status':result,'note':'Storno abgeschlossen. Auftrag kann jetzt entfernt werden.'})
             if path=='/api/cancel':
                 cancel(CONFIG['shared_root'],payload.get('id'))
-                return respond(self,200,{'ok':True,'note':'Wenn bereits GPU-Rendering läuft: Storno notiert, ComfyUI wird nicht global unterbrochen'})
+                return respond(self,200,{'ok':True,'note':'Storno notiert. Eigener Prompt wird gezielt abgebrochen, wenn unterstützt; kein globaler Interrupt.'})
             return respond(self,404,{'error':'Unbekannte Aktion'})
         except (ValueError,OSError,FileNotFoundError,TypeError) as e:return respond(self,400,{'error':str(e)[:450]})
 

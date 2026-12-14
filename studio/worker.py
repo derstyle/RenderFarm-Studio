@@ -172,6 +172,7 @@ def render(shared,job,progress,cancel_requested,stopping,base=None,monitor_relea
                 if absent_count>=2:return {'cancelled':True,'note':'Storno abgeschlossen: eigener Prompt nicht mehr in der ComfyUI-Queue; kein Ergebnis vorhanden.'}
             except (OSError,ValueError,TypeError,KeyError):absent_count=0
         if record:
+            if monitor_release and monitor_release(None):return {'cancelled':True,'note':'Lokaler Benutzer hat Renderstopp bestaetigt; Worker-Ueberwachung beendet.'}
             status=record.get('status') or {}
             if status.get('status_str')=='error':
                 if warned and queue_prompt_state(pid,base=base)=='absent':return {'cancelled':True,'note':'ComfyUI meldet Abschluss nach Storno.'}
@@ -286,7 +287,7 @@ class Worker:
                             if base:opts={'base':base}
                             def monitor_release(pid):
                                 with self.monitor_lock:
-                                    self.monitor_job=jid
+                                    self.monitor_job=jid if pid is not None else None
                                     return self.release_monitor.is_set()
                             with self.monitor_lock:self.release_monitor.clear();self.monitor_job=None
                             outcome=render(shared,job,update,lambda:(folder/'cancel.json').exists(),self.stop,monitor_release=monitor_release,**opts)

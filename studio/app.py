@@ -1,4 +1,4 @@
-"""RenderFarm Studio Unified 0.9.12: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.13: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
@@ -14,7 +14,7 @@ from model_requirements import inventory,assess
 from desktop_dialog import pick_folder,pick_model_file
 from storage import PROVIDERS,ARCHIVE_TYPES,archive_target,test_farm,export_video,capacity
 from farm_setup import inspect_base,prepare_base,farm_key
-from farm_social import create_farm,join_farm,profile,leave_farm,list_members,list_model_members,list_messages,send_message,write_presence,save_farm_profile
+from farm_social import create_farm,join_farm,profile,leave_farm,list_members,list_model_members,list_messages,send_message,write_presence,mark_offline,save_farm_profile
 from identity import Sessions,cookie_header,google_client_id,google_available
 from service_lifecycle import register, unregister
 from project_import import import_project,list_projects,stage_image,submit_project_shots,delete_project,import_frame_sequence,MAX_ZIP
@@ -80,6 +80,8 @@ SESSIONS=Sessions(CFG.parent)
 LAST_HARDWARE={'value':None}
 LAST_PREFLIGHT={'checked_at':0,'profiles':{}}
 MODEL_INVENTORY_CACHE={'key':None,'at':0,'data':None}
+PRESENCE_PROBE={'key':None,'at':0,'ready':False,'note':'ComfyUI-Prüfung ausstehend'}
+PRESENCE_WRITE_LOCK=threading.RLock()
 SHUTDOWN_LOCK=threading.RLock()
 SHUTTING_DOWN=threading.Event()
 SERVICE_INFO={}
@@ -213,34 +215,51 @@ def activate_farm(base):
     keep_farm_preferences()
     remember_farm(base)
 
-# Presence is independent of worker start: senders appear in the farm too.
-def presence_loop():
-    last_profile_check=0;last_cleanup=0;ready=False;note='Worker nicht gestartet'
+# Liveness never waits for GPU probing, model inventory scans or job cleanup.
+def presence_probe_key(cfg):
+    return tuple(cfg.get(k) for k in ('shared_root','station_id','role','comfy_path','comfy_port','shared_models_root','model_download_root'))
+
+def presence_probe_loop():
     while not SHUTTING_DOWN.is_set():
-        cfg=CONFIG.copy()
-        root=cfg.get('shared_root','')
-        if cfg.get('onboarded') and root and safe_farm_profile(root) is not None:
+        cfg=CONFIG.copy();root=cfg.get('shared_root','');key=presence_probe_key(cfg)
+        if cfg.get('onboarded') and root and cfg.get('role') in ('worker','solo'):
+            try:
+                if WORKER.running() and not WORKER.stop.is_set():
+                    if PRESENCE_PROBE.get('key')!=key or time.monotonic()-PRESENCE_PROBE['at']>=35:
+                        comfy=COMFY_MANAGER.status(cfg.get('comfy_path',''),cfg.get('comfy_port',0))
+                        d=preflight('wan22_5b',base=comfy['url']) if comfy.get('reachable') else {'ready':False,'detail':'ComfyUI nicht erreichbar'}
+                        if key==presence_probe_key(CONFIG):PRESENCE_PROBE.update(key=key,at=time.monotonic(),ready=bool(d.get('ready')),note=d.get('detail','Modellstatus unbekannt'))
+                else:PRESENCE_PROBE.update(key=None,at=0,ready=False,note='Worker pausiert')
+            except Exception:
+                PRESENCE_PROBE.update(key=None,at=0,ready=False,note='ComfyUI-Prüfung fehlgeschlagen')
+            try:cached_model_inventory(cfg)
+            except Exception:pass  # No inventory scan may terminate liveness.
+        SHUTTING_DOWN.wait(5)
+
+def farm_cleanup_loop():
+    while not SHUTTING_DOWN.is_set():
+        root=CONFIG.get('shared_root','')
+        if CONFIG.get('onboarded') and root:
+            try:retry_pending_cleanup(root,WORKER.active_job,limit=2)
+            except (ValueError,OSError):pass
+        SHUTTING_DOWN.wait(60)
+
+def presence_loop():
+    while not SHUTTING_DOWN.is_set():
+        cfg=CONFIG.copy();root=cfg.get('shared_root','')
+        if cfg.get('onboarded') and root:
             try:
                 running=WORKER.running() and not WORKER.stop.is_set()
-                if running and cfg.get('role') in ('worker','solo'):
-                    if time.monotonic()-last_profile_check>=35:
-                        last_profile_check=time.monotonic()
-                        comfy=COMFY_MANAGER.status(cfg.get('comfy_path',''),cfg.get('comfy_port',0))
-                        if not comfy.get('reachable'):
-                            ready=False;note='ComfyUI nicht erreichbar'
-                        else:
-                            d=preflight('wan22_5b',base=comfy['url'])
-                            ready=bool(d.get('ready'));note=d.get('detail','Unbekannter Modellstatus')
-                else:
-                    ready=False;note='Worker pausiert' if cfg.get('role')!='sender' else 'Sender online'
-                    last_profile_check=0
-                models=cached_model_inventory(cfg) if cfg.get('role') in ('worker','solo') else None
-                write_presence(root,cfg['station_id'],cfg['station_name'],cfg['role'],running,WORKER.active_job,ready,note,models,MODEL_INVENTORY_CACHE.get('checked_at') if models is not None else None)
-            except (ValueError,OSError,TypeError) as exc: pass
-            if time.monotonic()-last_cleanup>60:
-                last_cleanup=time.monotonic()
-                try:retry_pending_cleanup(root,WORKER.active_job,limit=2)
-                except (ValueError,OSError):pass
+                probe=PRESENCE_PROBE.copy();cache=MODEL_INVENTORY_CACHE.copy()
+                valid=probe['key']==presence_probe_key(cfg) and time.monotonic()-probe['at']<=75
+                ready=bool(running and valid and probe['ready'])
+                note='Sender online' if cfg['role']=='sender' else 'Worker pausiert' if not running else probe['note'] if valid else 'ComfyUI-Prüfung läuft / ausstehend'
+                cachekey=tuple(cfg.get(k,'') for k in ('shared_root','comfy_path','shared_models_root','model_download_root','role'))
+                models=cache['data'] if cfg['role'] in ('worker','solo') and cache['key']==cachekey and time.monotonic()-cache['at']<=120 else None
+                with PRESENCE_WRITE_LOCK:
+                    if not SHUTTING_DOWN.is_set() and presence_probe_key(cfg)==presence_probe_key(CONFIG):
+                        write_presence(root,cfg['station_id'],cfg['station_name'],cfg['role'],running,WORKER.active_job,ready,note,models,cache.get('checked_at') if models is not None else None)
+            except (ValueError,OSError,TypeError,KeyError):pass
         SHUTTING_DOWN.wait(7)
 
 def graceful_shutdown():
@@ -255,7 +274,8 @@ def graceful_shutdown():
         SHUTTING_DOWN.set()
         root=CONFIG.get('shared_root','')
         if root:
-            try:leave_farm(root,CONFIG['station_id'])
+            try:
+                with PRESENCE_WRITE_LOCK:mark_offline(root,CONFIG['station_id'])
             except (ValueError,OSError):pass
         server=SERVER_REF.get('server')
         if server:threading.Thread(target=server.shutdown,name='rf-shutdown',daemon=True).start()
@@ -291,7 +311,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.12-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.13-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             sync_identity(user)
@@ -348,7 +368,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/state':
             root=CONFIG['shared_root']
             members=list_members(root)
-            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.12-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.13-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -723,8 +743,10 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.12 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.13 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
+    threading.Thread(target=presence_probe_loop,daemon=True).start()
+    threading.Thread(target=farm_cleanup_loop,daemon=True).start()
     if not args.no_browser:threading.Timer(0.7,lambda:open_renderfarm(url)).start()
     try:server.serve_forever(poll_interval=.5)
     except KeyboardInterrupt:pass

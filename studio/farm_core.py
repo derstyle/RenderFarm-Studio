@@ -220,10 +220,10 @@ def list_nodes(shared):
     for p in folder.glob('*.json'):
         if not STATION_RE.fullmatch(p.stem):continue
         d=load_json(p,{})
-        if not isinstance(d,dict):continue
+        if not isinstance(d,dict) or d.get('station')!=p.stem:continue
         try:
-            age=(dt.datetime.now(dt.timezone.utc)-dt.datetime.fromisoformat(d.get('last_seen',''))).total_seconds()
-            d['fresh']=0<=age<35
+            age=(dt.datetime.now(dt.timezone.utc)-dt.datetime.fromisoformat(str(d.get('last_seen','')).replace('Z','+00:00'))).total_seconds()
+            d['fresh']=d.get('online') is not False and -5<=age<35
         except (ValueError,TypeError):d['fresh']=False
         found.append(d)
     return found[:100]

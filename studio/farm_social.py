@@ -4,7 +4,7 @@ No public directory service, remote execution or authentication is provided.
 from pathlib import Path
 import datetime as dt
 import hashlib, os, re, uuid, time
-from farm_core import NAMESPACE, PROTOCOL_VERSION, STATION_RE, root_path, ensure, load_json, atomic_json, utc
+from farm_core import NAMESPACE, PROTOCOL_VERSION, STATION_RE, root_path, ensure, load_json, atomic_json, utc, list_nodes
 
 FARM_LABEL_MAX=70
 CHAT_LIMIT=700
@@ -137,7 +137,23 @@ def leave_farm(shared,station):
             try:_save_inventory_history(root,data)
             except (OSError,ValueError,TypeError):pass
             path.unlink(missing_ok=True)
+        worker=root/'stations'/(station+'.json')
+        previous=load_json(worker,{})
+        if isinstance(previous,dict) and previous.get('station')==station and not worker.is_symlink():worker.unlink(missing_ok=True)
     except (OSError,ValueError):pass
+
+
+def mark_offline(shared,station):
+    if not shared or not STATION_RE.fullmatch(str(station)):return
+    root=existing_root(shared)
+    for sub in ('members','stations'):
+        p=root/sub/(station+'.json');data=load_json(p,{})
+        if isinstance(data,dict) and data.get('station')==station and not p.is_symlink():
+            if sub=='members':
+                try:_save_inventory_history(root,data)
+                except (OSError,ValueError,TypeError):pass
+            data.update(online=False,worker_running=False,busy=None,comfy_ready=False)
+            atomic_json(p,data)
 
 
 def write_presence(shared,station,name,role,worker_running=False,busy=None,comfy_ready=False,readiness_note='',model_inventory=None,inventory_checked_at=None):
@@ -145,9 +161,9 @@ def write_presence(shared,station,name,role,worker_running=False,busy=None,comfy
     if role not in ('sender','worker','solo'):raise ValueError('Rolle ungültig')
     root=existing_root(shared)
     d={'station':station,'name':_safe_label(name,40),'role':role,'worker_running':bool(worker_running),
-       'busy':busy if isinstance(busy,str) and re.fullmatch('[a-f0-9]{32}',busy) else None,
+       'online':True,'busy':busy if isinstance(busy,str) and re.fullmatch('[a-f0-9]{32}',busy) else None,
        'comfy_ready':bool(comfy_ready),'ready_note':str(readiness_note or '')[:240],
-       'app_version':'0.9.12-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
+       'app_version':'0.9.13-unified','protocol':PROTOCOL_VERSION,'last_seen':utc()}
     if model_inventory is not None:
         d['model_inventory']=model_inventory
         d['inventory_checked_at']=inventory_checked_at or d['last_seen']
@@ -165,13 +181,15 @@ def list_members(shared,limit=100):
     from model_hub import clean_farm_inventory
     out=[]
     now=dt.datetime.now(dt.timezone.utc)
+    def seen(value):
+        try:return dt.datetime.fromisoformat(str(value).replace('Z','+00:00')).timestamp() if dt.datetime.fromisoformat(str(value).replace('Z','+00:00')).tzinfo is not None else -1
+        except (ValueError,TypeError,OverflowError,OSError):return -1
     for f in list((root/'members').glob('*.json'))[:limit*2]:
         if not STATION_RE.fullmatch(f.stem):continue
         data=load_json(f)
         if not isinstance(data,dict) or data.get('station')!=f.stem:continue
-        try:age=(now-dt.datetime.fromisoformat(data['last_seen'])).total_seconds()
-        except (ValueError,TypeError,KeyError):age=10**9
-        online=0<=age<=PRESENCE_TTL
+        age=now.timestamp()-seen(data.get('last_seen'))
+        online=data.get('online') is not False and -5<=age<=PRESENCE_TTL
         compatible=data.get('protocol')==PROTOCOL_VERSION
         role=data.get('role')
         if not online:state='OFFLINE'
@@ -182,9 +200,25 @@ def list_members(shared,limit=100):
         elif data.get('comfy_ready'):state='READY'
         else:state='ONLINE_NOT_READY'
         out.append({'station':data.get('station'),'name':data.get('name','Station'), 'role':role,
-                    'status':state,'last_seen':data.get('last_seen'),'ready_note':data.get('ready_note',''),
-                    'busy':data.get('busy'),'app_version':data.get('app_version',''), 'compatible':compatible,'model_inventory':clean_farm_inventory(data.get('model_inventory')) if compatible else None,'inventory_checked_at':str(data.get('inventory_checked_at') or data.get('last_seen') or '')[:40]})
-    return sorted(out,key=lambda x:(x['status']=='OFFLINE',x['name'].lower()))[:limit]
+                    'status':state,'online':online,'source':'member','last_seen':data.get('last_seen'),'ready_note':data.get('ready_note','') if online else 'Keine aktuelle Anwesenheitsmeldung',
+                    'busy':data.get('busy'),'app_version':str(data.get('app_version') or '')[:60], 'compatible':compatible,'model_inventory':clean_farm_inventory(data.get('model_inventory')) if compatible else None,'inventory_checked_at':str(data.get('inventory_checked_at') or data.get('last_seen') or '')[:40]})
+    # Older clients may only publish worker heartbeats. Match by stable ID, never by name.
+    by_id={m['station']:m for m in out}
+    for node in list_nodes(shared):
+        sid=node.get('station')
+        if not isinstance(sid,str) or not STATION_RE.fullmatch(sid):continue
+        old=by_id.get(sid)
+        age=now.timestamp()-seen(node.get('last_seen'))
+        live=node.get('online') is not False and -5<=age<35
+        if old and (old['online'] or seen(node.get('last_seen'))<=seen(old.get('last_seen'))):continue
+        if old and not live:continue
+        compatible=node.get('protocol')==PROTOCOL_VERSION
+        by_id[sid]={'station':sid,'name':str(node.get('hostname') or (old or {}).get('name') or sid)[:40], 'role':'worker',
+                    'status':('LEGACY_ONLINE' if compatible else 'INCOMPATIBLE') if live else 'OFFLINE','online':live,'source':'worker',
+                    'last_seen':node.get('last_seen'),'app_version':str(node.get('app_version') or node.get('version') or '')[:60],
+                    'ready_note':'Worker meldet sich; ComfyUI-Bereitschaft nicht aktuell bestätigt.' if live else 'Letzte bekannte Worker-Meldung',
+                    'compatible':compatible,'busy':None,'model_inventory':(old or {}).get('model_inventory'),'inventory_checked_at':(old or {}).get('inventory_checked_at',''), 'inventory_stale':True}
+    return sorted(by_id.values(),key=lambda x:(not x['online'],str(x['name']).casefold()))[:limit]
 
 
 def list_model_members(shared,members=None,limit=100):
@@ -195,7 +229,7 @@ def list_model_members(shared,members=None,limit=100):
     except (OSError,ValueError):return []
     members=list_members(shared) if members is None else members
     current={x['station']:x for x in members}
-    out={x['station']:{**x,'inventory_stale':x['status'] in ('OFFLINE','INCOMPATIBLE')} for x in members if x['role'] in ('worker','solo')}
+    out={x['station']:{**x,'inventory_stale':x.get('inventory_stale',False) or x['status'] in ('OFFLINE','INCOMPATIBLE','LEGACY_ONLINE')} for x in members if x['role'] in ('worker','solo')}
     from itertools import islice
     try:
         folder=root/'model_inventory_history'

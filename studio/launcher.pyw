@@ -6,7 +6,7 @@ import json,os,runpy,sys
 from desktop_browser import open_renderfarm
 HERE=Path(__file__).resolve().parent
 URL='http://127.0.0.1:8765/'
-VERSION='0.9.22-unified'
+VERSION='0.9.23-unified'
 
 def message(title,text):
     try:
@@ -70,3 +70,4 @@ def main():
         message('RenderFarm Studio – Start fehlgeschlagen',str(exc)[:450])
 
 if __name__=='__main__':main()
+

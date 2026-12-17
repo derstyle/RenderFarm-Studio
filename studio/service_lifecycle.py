@@ -2,7 +2,7 @@
 from pathlib import Path
 import json, os, secrets, tempfile, time, urllib.request, urllib.error, socket
 
-VERSION = "0.9.22-unified"
+VERSION = "0.9.23-unified"
 RUNTIME = Path.home() / "RenderFarmStudioUnified" / "runtime"
 RECORD = RUNTIME / "service.json"
 
@@ -96,3 +96,4 @@ def stop_owned_service():
         if build_info(port,timeout=.2) is None and not port_listening(port):return (True,'RenderFarm sicher beendet.')
         time.sleep(.2)
     return (False,'RenderFarm hat den Stopp nicht bestaetigt. Bitte Diagnose pruefen.')
+

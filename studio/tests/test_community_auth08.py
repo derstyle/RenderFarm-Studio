@@ -67,7 +67,15 @@ class FarmCommunityTests(unittest.TestCase):
 
 class LocalHTTPTests(unittest.TestCase):
     def test_local_http_auth_gate_and_logout(self):
-        with tempfile.TemporaryDirectory() as temp,patch.object(app,'SESSIONS',Sessions(Path(temp))),patch.object(app,'cached_hardware',return_value={'gpu': [], 'ram_gib': 16}):
+        # Exercise the actual HTTP auth gate, not the runner owner's NAS or
+        # ComfyUI installation. Those integrations have dedicated tests.
+        with (tempfile.TemporaryDirectory() as temp,
+              patch.object(app,'SESSIONS',Sessions(Path(temp))),
+              patch.object(app,'CONFIG',{**app.DEFAULT,'known_farms':[],'farm_history':{},'farm_preferences':{}}),
+              patch.object(app,'cached_hardware',return_value={'gpu': [], 'ram_gib': 16}),
+              patch.object(app.COMFY_MANAGER,'status',return_value={'found':False,'reachable':False,'path':'','url':''}),
+              patch.object(app,'discover',return_value=None),
+              patch.object(app,'suggested_shared_model_dirs',return_value=[])):
             srv=ThreadingHTTPServer(('127.0.0.1',0),app.Handler)
             thr=threading.Thread(target=srv.serve_forever,daemon=True);thr.start()
             base=f'http://127.0.0.1:{srv.server_port}'

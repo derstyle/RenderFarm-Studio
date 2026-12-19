@@ -4,9 +4,9 @@ import install
 ROOT=Path(__file__).resolve().parents[1]
 class SingleInstallationTest(unittest.TestCase):
  def test_version_consistency(self):
-  self.assertEqual(install.VERSION,'0.9.23-unified')
-  self.assertIn('0.9.23-unified',(ROOT/'app.py').read_text(encoding='utf-8'))
-  self.assertIn('0.9.23-unified',(ROOT/'launcher.pyw').read_text(encoding='utf-8'))
+  self.assertEqual(install.VERSION,'0.9.24-unified')
+  self.assertIn('0.9.24-unified',(ROOT/'app.py').read_text(encoding='utf-8'))
+  self.assertIn('0.9.24-unified',(ROOT/'launcher.pyw').read_text(encoding='utf-8'))
   web=(ROOT/'web/index.html').read_text(encoding='utf-8')
   self.assertIn('Farmen & Community',web)
   self.assertIn('id="authGate"',web)
@@ -16,4 +16,5 @@ class SingleInstallationTest(unittest.TestCase):
   s=(ROOT/'service_manager.py').read_text(encoding='utf-8')
   self.assertNotIn('taskkill',s.lower())
   self.assertIn('stop_owned_service',s)
+
 

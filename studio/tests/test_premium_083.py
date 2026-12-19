@@ -48,8 +48,9 @@ class PremiumUx083Tests(unittest.TestCase):
         self.assertIn('https://buymeacoffee.com/dampfradlabs',html)
 
     def test_version_and_stable_install(self):
-        self.assertEqual(install.VERSION,'0.9.23-unified')
+        self.assertEqual(install.VERSION,'0.9.24-unified')
         self.assertEqual(install.STABLE,Path.home()/'RenderFarmStudioUnified'/'app')
 
 if __name__=='__main__':unittest.main()
+
 

@@ -1,4 +1,4 @@
-"""RenderFarm Studio Unified 0.9.23: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.24: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
@@ -17,7 +17,7 @@ from farm_setup import inspect_base,prepare_base,farm_key
 from farm_social import create_farm,join_farm,profile,leave_farm,list_members,list_model_members,list_messages,send_message,write_presence,mark_offline,save_farm_profile
 from identity import Sessions,cookie_header,google_client_id,google_available
 from service_lifecycle import register, unregister
-from project_import import import_project,list_projects,stage_image,submit_project_shots,delete_project,import_frame_sequence,MAX_ZIP
+from project_import import import_project,list_projects,stage_image,submit_project_shots,delete_project,import_frame_sequence,project_media_path,MAX_ZIP
 from update_hub import announce,current,download_path,stage_verified_update,check_official_update,stage_official_update
 from install import is_elevated
 
@@ -354,7 +354,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.23-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.24-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             sync_identity(user)
@@ -381,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
             return respond(self,401,{'error':'Bitte zuerst anmelden'})
         if path=='/api/update/check':
             if platform.system()!='Windows':return respond(self,200,{'notice':None,'status':'unsupported'})
-            return respond(self,200,check_official_update('0.9.23'))
+            return respond(self,200,check_official_update('0.9.24'))
         if path=='/api/update/download':
             try: source,meta=download_path(CONFIG['shared_root'])
             except (OSError,ValueError) as ex:return respond(self,404,{'error':str(ex)})
@@ -401,6 +401,26 @@ class Handler(BaseHTTPRequestHandler):
             try:messages=list_messages(root,limit=80,before=before)
             except ValueError as ex:return respond(self,400,{'error':str(ex)})
             return respond(self,200,{'chat':messages,'shared_root':root})
+        if path=='/api/project/list':
+            root=CONFIG.get('shared_root','')
+            try:return respond(self,200,{'projects':list_projects(root)})
+            except (OSError,ValueError) as exc:return respond(self,400,{'error':'Projektliste: '+str(exc)[:240]})
+        if path=='/api/project/media':
+            from urllib.parse import quote
+            q=parse_qs(urlparse(self.path).query)
+            try:
+                source=project_media_path(CONFIG.get('shared_root',''),q.get('project_id',[''])[0],q.get('file',[''])[0])
+                size=source.stat().st_size
+                stream=source.open('rb')
+            except (OSError,ValueError,TypeError) as exc:return respond(self,404,{'error':str(exc)[:240]})
+            with stream:
+                self.send_response(200)
+                self.send_header('Content-Type','application/octet-stream')
+                self.send_header('Content-Disposition',"attachment; filename*=UTF-8''"+quote(source.name,safe=''))
+                self.send_header('Content-Length',str(size));self.send_header('Cache-Control','no-store')
+                self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
+                while part:=stream.read(1024**2):self.wfile.write(part)
+            return
         if path=='/api/activity':
             root=CONFIG.get('shared_root','')
             members=list_members(root)
@@ -414,7 +434,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/state':
             root=CONFIG['shared_root']
             members=list_members(root)
-            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'monitor_job':WORKER.monitor_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.23-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'monitor_job':WORKER.monitor_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.24-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -515,7 +535,7 @@ class Handler(BaseHTTPRequestHandler):
             if not root:return respond(self,400,{'error':'Farm-Speicher fehlt'})
             if CONFIG.get('role') not in ('sender','solo'):
                 return respond(self,403,{'error':'Nur Sender oder Solo duerfen Pakete bereitstellen'})
-            temp=None
+            temp=None;phase='Datei empfangen'
             try:
                 with tempfile.NamedTemporaryFile(prefix='rf-upload-',suffix='.zip',delete=False) as tmp:
                     temp=Path(tmp.name)
@@ -524,6 +544,7 @@ class Handler(BaseHTTPRequestHandler):
                         buf=self.rfile.read(min(1024**2,remaining))
                         if not buf:raise ValueError('Upload unvollstaendig')
                         tmp.write(buf);remaining-=len(buf)
+                phase='Projekt auf Farm-Speicher importieren' if path=='/api/project/import' else 'Update-Paket prüfen'
                 if path=='/api/project/import':
                     from urllib.parse import unquote
                     filename=unquote(self.headers.get('X-File-Name','Projekt.zip'))
@@ -534,9 +555,11 @@ class Handler(BaseHTTPRequestHandler):
                 result=announce(root,temp,version,notes)
                 return respond(self,200,{'ok':True,'update':result})
             except (ValueError,OSError,TypeError) as exc:
-                return respond(self,400,{'error':str(exc)[:300]})
+                return respond(self,400,{'error':phase+': '+str(exc)[:260]})
             finally:
-                if temp:temp.unlink(missing_ok=True)
+                if temp:
+                    try:temp.unlink(missing_ok=True)
+                    except OSError:pass
         if path=='/api/upload':
             root=CONFIG['shared_root']
             if not root:return respond(self,400,{'error':'Farm-Speicher fehlt'})
@@ -564,10 +587,10 @@ class Handler(BaseHTTPRequestHandler):
                     root=CONFIG.get('shared_root','')
                     source=payload.get('source','farm')
                     version=str(payload.get('version',''));digest=payload.get('sha256')
-                    if source=='github':folder=stage_official_update(version,digest,'0.9.23')
+                    if source=='github':folder=stage_official_update(version,digest,'0.9.24')
                     elif source=='farm':
                         if not root:raise ValueError('Keine Farm verbunden')
-                        folder=stage_verified_update(root,version,digest,'0.9.23')
+                        folder=stage_verified_update(root,version,digest,'0.9.24')
                     else:raise ValueError('Unbekannte Updatequelle')
                     if root!=CONFIG.get('shared_root') or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Farm oder Modellstatus hat sich geaendert. Update erneut bestaetigen.')
                     with STATION_START_LOCK:
@@ -848,7 +871,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.23 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.24 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     threading.Thread(target=presence_probe_loop,daemon=True).start()
     threading.Thread(target=farm_cleanup_loop,daemon=True).start()
@@ -861,4 +884,5 @@ def main():
         server.server_close()
         unregister(SERVICE_INFO.get('instance'))
 if __name__=='__main__':main()
+
 

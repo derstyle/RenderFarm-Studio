@@ -9,6 +9,9 @@ MAX_TOTAL=1024**3
 MAX_FILES=1200
 MAX_SINGLE=512*1024**2
 IMAGE_EXT={'.png','.jpg','.jpeg','.webp'}
+AUDIO_EXT={'.wav','.mp3','.flac','.ogg','.m4a','.aac'}
+VIDEO_EXT={'.mp4','.webm','.mov','.mkv','.avi'}
+MEDIA_EXT={'image':IMAGE_EXT,'audio':AUDIO_EXT,'video':VIDEO_EXT}
 
 
 def _safe_relative(name):
@@ -52,38 +55,88 @@ def _project_from_fingerprint(base, fingerprint, file_count, size):
     return None
 
 
-def _safe_shots_from_project(parent):
+def _project_manifest(parent):
+    """Recognize root manifest or an unambiguous single outer project folder."""
+    contents=parent/'files'
+    if not contents.is_dir():return {},'.'
+    names=('projekt_manifest.json','project_manifest.json','shots.json')
+    candidates=[contents/name for name in names]
+    if not any(p.is_file() for p in candidates):
+        children=[p for p in contents.iterdir() if p.is_dir() and not p.is_symlink()]
+        if len(children)==1:
+            candidates=[children[0]/name for name in names]
+    for source in candidates:
+        if not source.is_file() or source.is_symlink() or source.stat().st_size>512*1024:continue
+        try:
+            manifest=json.loads(source.read_text(encoding='utf-8-sig'))
+        except (ValueError,UnicodeError):continue
+        if isinstance(manifest,dict):return manifest,source.parent.relative_to(contents).as_posix()
+    return {},'.'
+
+
+def _media_details(parent, doc):
+    contents=parent/'files'
+    media=doc.get('media')
+    if not isinstance(media,dict):
+        media={key:[] for key in MEDIA_EXT}
+        for path in sorted(contents.rglob('*')):
+            if not path.is_file() or path.is_symlink():continue
+            suffix=path.suffix.lower()
+            for key,exts in MEDIA_EXT.items():
+                if suffix in exts and len(media[key])<250:media[key].append(path.relative_to(contents).as_posix());break
+    manifest,prefix=_project_manifest(parent)
+    raw=manifest.get('persona')
+    persona=raw if isinstance(raw,str) else raw.get('name','') if isinstance(raw,dict) else ''
+    return {'media':media,'persona_name':str(persona)[:120],
+            'source_system':str(manifest.get('source_system') or manifest.get('source') or '')[:100]}
+
+
+def _safe_shots_from_project(parent, include_blocked=False):
     doc=load_json(parent/'project.json',{})
     images=set(doc.get('images',[]))
-    # Only known descriptive JSON files are parsed. Never import/execute ZIP scripts.
-    for relative in ('projekt_manifest.json','project_manifest.json','shots.json'):
-        source=parent/'files'/relative
-        if not source.is_file() or source.stat().st_size>512*1024:continue
-        try:manifest=json.loads(source.read_text(encoding='utf-8'))
-        except (ValueError,UnicodeError):continue
-        raw=manifest.get('shots') if isinstance(manifest,dict) else None
-        if not isinstance(raw,list):continue
-        shots=[];seen=set()
-        for index, item in enumerate(raw[:100]):
-            if not isinstance(item,dict):continue
-            ref=item.get('reference') or item.get('image') or item.get('reference_image')
-            if not isinstance(ref,str) or ref not in images:continue
-            try:duration=int(item.get('duration_seconds',item.get('duration',5)))
-            except (ValueError,TypeError):duration=5
-            if duration not in (2,3,5,10):continue
-            sid=str(item.get('id') or f'SHOT_{index+1:02d}')[:55]
-            if not re.fullmatch(r'[a-zA-Z0-9_-]{1,55}',sid) or sid in seen:continue
-            seen.add(sid)
-            title=str(item.get('name') or sid)[:110]
-            pieces=[]
-            for key,label in [('action','Bewegung'),('prompt','Regie'),('camera','Kamera'),('start_state','Ausgangslage'),('end_state','Zielzustand'),('style','Look')]:
-                v=item.get(key)
-                if isinstance(v,str) and v.strip():pieces.append(label+': '+v.strip())
-            prompt='\n'.join(pieces)[:1200] or title
-            shots.append({'id':sid,'title':title,'reference':ref,'prompt':prompt,'duration_s':duration})
-        return shots
-    return []
+    manifest,prefix=_project_manifest(parent)
+    raw=manifest.get('shots')
+    if not isinstance(raw,list):return []
+    shots=[];seen=set()
+    persona=manifest.get('persona')
+    persona_rules=persona.get('identity_instructions','') if isinstance(persona,dict) else ''
+    for index,item in enumerate(raw[:100]):
+        if not isinstance(item,dict):continue
+        sid=str(item.get('id') or f'SHOT_{index+1:02d}')[:55]
+        if not re.fullmatch(r'[a-zA-Z0-9_-]{1,55}',sid) or sid in seen:continue
+        seen.add(sid)
+        title=str(item.get('name') or sid)[:110]
+        kind=str(item.get('media_type') or item.get('output_type') or 'video').strip().lower()
+        reason=''
+        ref=item.get('reference') or item.get('image') or item.get('reference_image')
+        if kind!='video':
+            reason='Kein geprüfter Renderadapter für '+kind+'. Auftrag bleibt im Projekt erhalten.'
+        elif not isinstance(ref,str):
+            reason='Startbild fehlt.'
+        else:
+            if ref not in images and prefix!='.':ref=prefix+'/'+ref
+            if ref not in images:reason='Startbild nicht im Paket gefunden.'
+        try:duration=int(item.get('duration_seconds',item.get('duration',5)))
+        except (ValueError,TypeError):duration=5
+        if not reason and duration not in (2,3,5,10):reason='Videodauer muss 2, 3, 5 oder 10 Sekunden sein.'
+        if reason:
+            if include_blocked:shots.append({'id':sid,'title':title,'media_type':kind,'ready':False,'reason':reason})
+            continue
+        pieces=[]
+        for key,label in [('action','Bewegung'),('prompt','Regie'),('camera','Kamera'),('start_state','Ausgangslage'),('end_state','Zielzustand'),('style','Look')]:
+            v=item.get(key)
+            if isinstance(v,str) and v.strip():pieces.append(label+': '+v.strip())
+        if isinstance(persona_rules,str) and persona_rules.strip():pieces.insert(0,'Persona: '+persona_rules.strip()[:400])
+        prompt='\n'.join(pieces)[:1200] or title
+        shots.append({'id':sid,'title':title,'reference':ref,'prompt':prompt,'duration_s':duration,'media_type':'video','ready':True})
+    return shots
 
+
+def _enrich_project(parent, doc):
+    result={**doc,**_media_details(parent,doc)}
+    result['shots']=_safe_shots_from_project(parent)
+    result['blocked_shots']=[x for x in _safe_shots_from_project(parent,True) if not x['ready']]
+    return result
 
 def project_shots(root,project_id):
     if not safe_id(project_id):raise ValueError('Projekt-ID ungueltig')
@@ -97,6 +150,10 @@ def submit_project_shots(root,project_id,requested=None,worker='auto',profile='w
     """Queue reviewed shot instructions from a known project, no script execution."""
     if profile!='wan22_5b':raise ValueError('Projekt-Batch vorerst nur mit Wan 2.2 5B')
     shots=project_shots(root,project_id)
+    if requested is None:
+        parent=ensure(root)/'projects'/project_id
+        if any(not x['ready'] for x in _safe_shots_from_project(parent,True)):
+            raise ValueError('Projekt enthält blockierte Aufträge. Bitte freigegebene Video-Shots einzeln auswählen.')
     if not shots:raise ValueError('Kein kompatibles Shot-Manifest in diesem Projekt-ZIP. Bilder koennen einzeln verwendet werden.')
     if requested is not None:
         if not isinstance(requested,list) or len(requested)>100:raise ValueError('Shot-Auswahl ungueltig')
@@ -169,17 +226,17 @@ def import_project(root,zip_path,filename='project.zip'):
         contents=[str(rel) for _,rel in entries]
         fingerprint=_files_fingerprint(stage/'files',contents)
         existing=_project_from_fingerprint(base,fingerprint,len(entries),total)
-        if existing:return {**existing,'already_exists':True}
+        if existing:return {**_enrich_project(base/existing['id'],existing),'already_exists':True}
         safe_name=Path(filename).name[:120]
         metadata={'id':project_id,'contents_fingerprint':fingerprint,'name':safe_name.rsplit('.',1)[0] or 'Projekt',
                   'source':safe_name,'imported':datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
                   'files':len(entries),'bytes':total,
                   'images':[str(rel) for _,rel in entries if rel.suffix.lower() in IMAGE_EXT][:250],
                   'note':'Dateien nur gespeichert, niemals ausgefuehrt; keine Jobs automatisch gestartet.'}
+        metadata['media']={k:[str(rel) for _,rel in entries if rel.suffix.lower() in exts][:250] for k,exts in MEDIA_EXT.items()}
         atomic_json(stage/'project.json',metadata)
         stage.rename(final)
-        metadata['shots']=_safe_shots_from_project(final)
-        return metadata
+        return _enrich_project(final,metadata)
     finally:
         if stage.exists():shutil.rmtree(stage)
 
@@ -195,10 +252,21 @@ def list_projects(root,limit=30):
         if not path.is_dir() or not safe_id(path.name):continue
         x=load_json(path/'project.json',{})
         if isinstance(x,dict) and x.get('id')==path.name:
-            x['shots']=_safe_shots_from_project(path)
-            data.append(x)
+            data.append(_enrich_project(path,x))
     return data
 
+
+def project_media_path(root,project_id,filename):
+    if not safe_id(project_id):raise ValueError('Projekt-ID ungültig')
+    parent=ensure(root)/'projects'/project_id
+    doc=load_json(parent/'project.json',{})
+    if not isinstance(doc,dict) or doc.get('id')!=project_id:raise ValueError('Projekt nicht vorhanden')
+    path=_safe_relative(filename)
+    if path.suffix.lower() not in set().union(*MEDIA_EXT.values()):raise ValueError('Nur Medien können heruntergeladen werden')
+    src=parent/'files'/str(path)
+    if not src.is_file() or src.is_symlink() or not src.resolve().is_relative_to((parent/'files').resolve()):
+        raise ValueError('Mediendatei fehlt oder ist unsicher')
+    return src
 
 def stage_image(root,project_id,filename):
     if not safe_id(project_id):raise ValueError('Projekt-ID ungueltig')
@@ -287,6 +355,7 @@ def import_frame_sequence(root,frames,title='Bildsequenz'):
             if staged.is_dir() and not staged.is_symlink() and staged.resolve().is_relative_to((ensure(root)/'assets').resolve()):
                 try:shutil.rmtree(staged)
                 except OSError:pass  # A NAS lock is harmless; project is safely saved.
-        return metadata
+        return _enrich_project(base/project_id,metadata)
     finally:
         if stage.exists():shutil.rmtree(stage)
+

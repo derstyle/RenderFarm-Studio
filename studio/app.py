@@ -1,4 +1,4 @@
-"""RenderFarm Studio Unified 0.9.24: one-folder private farm setup."""
+"""RenderFarm Studio Unified 0.9.25: one-folder private farm setup."""
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
@@ -354,7 +354,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():return respond(self,403,{'error':'Nur lokaler Zugriff erlaubt'})
         path=urlparse(self.path).path
         if path=='/api/build-info':
-            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.24-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
+            return respond(self,200,{'product':'renderfarm-studio','version':'0.9.25-unified','install_dir':str(APP),'instance':SERVICE_INFO.get('instance')})
         if path=='/api/auth/status':
             user=self._user()
             sync_identity(user)
@@ -381,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
             return respond(self,401,{'error':'Bitte zuerst anmelden'})
         if path=='/api/update/check':
             if platform.system()!='Windows':return respond(self,200,{'notice':None,'status':'unsupported'})
-            return respond(self,200,check_official_update('0.9.24'))
+            return respond(self,200,check_official_update('0.9.25'))
         if path=='/api/update/download':
             try: source,meta=download_path(CONFIG['shared_root'])
             except (OSError,ValueError) as ex:return respond(self,404,{'error':str(ex)})
@@ -434,7 +434,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/state':
             root=CONFIG['shared_root']
             members=list_members(root)
-            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'monitor_job':WORKER.monitor_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.24-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
+            h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'monitor_job':WORKER.monitor_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.25-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
         if path.startswith('/api/result/'):
@@ -587,10 +587,10 @@ class Handler(BaseHTTPRequestHandler):
                     root=CONFIG.get('shared_root','')
                     source=payload.get('source','farm')
                     version=str(payload.get('version',''));digest=payload.get('sha256')
-                    if source=='github':folder=stage_official_update(version,digest,'0.9.24')
+                    if source=='github':folder=stage_official_update(version,digest,'0.9.25')
                     elif source=='farm':
                         if not root:raise ValueError('Keine Farm verbunden')
-                        folder=stage_verified_update(root,version,digest,'0.9.24')
+                        folder=stage_verified_update(root,version,digest,'0.9.25')
                     else:raise ValueError('Unbekannte Updatequelle')
                     if root!=CONFIG.get('shared_root') or MODEL_LIBRARY.busy or DOWNLOAD_MANAGER.status().get('state')=='downloading':raise ValueError('Farm oder Modellstatus hat sich geaendert. Update erneut bestaetigen.')
                     with STATION_START_LOCK:
@@ -871,7 +871,7 @@ def main():
     SERVER_REF['server']=server
     SERVICE_INFO.update(register(APP,port))
     url=f'http://127.0.0.1:{port}/'
-    print('RenderFarm Studio Unified 0.9.24 NAS & Sender:',url,flush=True)
+    print('RenderFarm Studio Unified 0.9.25 NAS & Sender:',url,flush=True)
     threading.Thread(target=presence_loop,daemon=True).start()
     threading.Thread(target=presence_probe_loop,daemon=True).start()
     threading.Thread(target=farm_cleanup_loop,daemon=True).start()

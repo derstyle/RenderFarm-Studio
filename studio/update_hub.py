@@ -175,7 +175,7 @@ def check_official_update(installed):
     try:
         with urllib.request.build_opener(NoRedirect()).open(req,timeout=5) as response:
             data=json.loads(response.read(4*1024*1024))
-        return {'notice':official_release_notice(data,installed),'status':'checked'}
+        return {'notice':official_release_notice(data,installed),'latest':official_release_notice(data,'0.0.0'),'status':'checked'}
     except (OSError,ValueError,TypeError):
         return {'notice':None,'status':'unavailable'}
 
@@ -209,3 +209,4 @@ def stage_official_update(version,digest,installed):
     except Exception:
         shutil.rmtree(temp,ignore_errors=True)
         raise
+

@@ -15,6 +15,13 @@ class OfficialUpdates0919(unittest.TestCase):
         with patch('urllib.request.build_opener') as opener:
             opener.return_value.open.side_effect=OSError('offline')
             self.assertEqual(u.check_official_update('0.9.19'),{'notice':None,'status':'unavailable'})
+    def test_latest_available_even_if_local_build_is_newer(self):
+        import json
+        with patch('urllib.request.build_opener') as opener:
+            opener.return_value.open.return_value=io.BytesIO(json.dumps([release('0.9.24'),release('0.9.25',True)]).encode())
+            result=u.check_official_update('0.9.25')
+            self.assertIsNone(result['notice'])
+            self.assertEqual(result['latest']['version'],'0.9.24')
     def test_changed_digest_rejected_before_download(self):
         with patch.object(u,'official_digest',return_value=('a'*64,10)),patch('urllib.request.build_opener') as op:
             with self.assertRaises(ValueError):u.stage_official_update('0.9.20','b'*64,'0.9.19')
@@ -31,3 +38,4 @@ class OfficialUpdates0919(unittest.TestCase):
             folder=u.stage_official_update('0.9.20',digest,'0.9.19')
             try:self.assertTrue((folder/'install.py').is_file())
             finally:shutil.rmtree(folder.parent)
+

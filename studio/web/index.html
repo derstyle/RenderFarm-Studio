@@ -248,6 +248,16 @@
   <div class="actions result-pager"><button class="btn" id="resultPrev" onclick="loadResults(resultPage-1)" disabled>← Zurück</button><span id="resultPageLabel" class="sub">Seite 1</span><button class="btn" id="resultNext" onclick="loadResults(resultPage+1)" disabled>Weiter →</button></div>
   <p class="sub">Archivieren kopiert in dein unter Rolle &amp; Speicher gewähltes Ziel nach Projekt und Auftragsdatum. Das Farm-Original bleibt erhalten. Nur ausdrücklich gelöschte Aufträge und deren eigene Farm-Dateien werden entfernt. <a href="https://github.com/derstyle/RenderFarm-Studio/blob/main/studio/docs/FARM_RESULTS.md" target="_blank" rel="noopener noreferrer">Mehr zur Ergebnisablage ↗</a></p>
  </div>
+ <details class="panel" id="learningPanel" ontoggle="if(this.open)loadLearningProjects()">
+  <summary><b>Lernjournal &amp; Trainingsvorbereitung</b></summary>
+  <p class="sub">Bewerte Videos direkt in der Vorschau. Freigegebene Beispiele werden nach Projekt getrennt gesammelt. GPU-Training ist noch nicht eingerichtet.</p>
+  <div class="actions">
+   <select id="learningProject" aria-label="Projekt wählen" onchange="showLearningProject()"><option value="">Projekt wählen …</option></select>
+   <button class="btn" type="button" onclick="loadLearningProjects()">↻ Aktualisieren</button>
+   <button class="btn primary" type="button" id="learningDownload" onclick="downloadLearningManifest()" disabled>Datensatzmanifest herunterladen</button>
+  </div>
+  <p class="sub" id="learningSummary" role="status"></p>
+ </details>
 </section>
 <section class="page" id="worker"><div class="hrow"><div><h1>Renderstation · GPU &amp; lokale Produktion</h1><div class="sub">Diesen Rechner prüfen, für Jobs freigeben und Videotests nachvollziehbar durchführen</div></div><button class="btn" id="workerBadge" onclick="toggleWorker()" title="Station aktivieren oder pausieren">Station nicht gestartet</button></div><div class="cards"><div class="card"><label>Grafikkarte</label><strong id="gpuName" style="font-size:17px">Nicht erkannt</strong><small id="driverLine">Treiber prüfen</small></div><div class="card"><label>Grafikspeicher</label><strong id="vramNum">–</strong><small>VRAM (sofern Treiber meldet)</small></div><div class="card"><label>System-RAM</label><strong id="ramNum">–</strong><small>Arbeitsspeicher</small></div><div class="card"><label>Lokaler Speicher frei</label><strong id="diskNum">–</strong><small>auf Home-Datenträger</small></div></div><div class="panel"><h2>Bereitschafts-Checkliste</h2><p class="sub">Sehe direkt, was für echte Videos noch fehlt. NAS-Verbindung allein bedeutet nicht renderbereit.</p><div id="stationChecklist" class="checklist"></div><div id="workerComfyGuide" class="well hide" style="margin-top:12px"></div><div id="farmUpdateNotice" class="compact-update" style="display:none"></div></div><div class="grid2"><div class="panel"><h2>Renderstation aktivieren</h2><div id="workerDetail" class="well">Hardware wird geprüft …</div><div class="line"></div><div class="actions"><button class="btn" onclick="checkComfy()">✓ ComfyUI / Modelle prüfen</button>
 <button class="btn primary" onclick="navigate('models')">◈ Modelle &amp; Installation</button><span id="comfyCheck" class="sub">Prüfung noch offen</span></div><p class="actions"><button class="btn primary" id="startWorker" onclick="workerAction('start')">▷ Station starten</button><button class="btn danger" id="stopWorker" onclick="workerAction('stop')">▣ Verarbeitung pausieren</button></p><p class="actions"><button class="btn primary" onclick="navigate('jobs')">▦ Meine und alle Farm-Aufträge anzeigen</button></p><p class="sub">Der Worker rendert mit einem lokal laufenden ComfyUI über den erkannten lokalen Serverport. Als Renderstation startet die Verarbeitung nach Anmeldung automatisch und öffnet bei Bedarf ComfyUI. Eine bewusst gesetzte Pause bleibt auch nach Neustart erhalten. Videoaufträge warten bis ihre Voraussetzungen erfüllt sind. Modelle lassen sich über „Modelle & Installation“ laden. Andere Farmen bleiben unverändert. Pausieren stoppt nur neue Aufträge; ein aktiver ComfyUI-Job läuft sicher zu Ende.</p></div><div class="panel"><h2>Empfohlene Modelle · anhand der Hardware</h2><div class="model-grid" id="modelGrid"></div></div></div><div class="panel"><h2>Video direkt auf dieser Renderstation erstellen</h2><p class="sub">Ohne Sender-Umweg: Referenzbild und Regie eingeben, den lokalen ComfyUI-Workflow wählen und auf <b>Auftrag starten</b> klicken. Der Worker muss aktiviert sein; ein ComfyUI-Server samt Modellgewichten wird separat benötigt.</p><div class="grid2"><div><div class="formfield"><label>Clipname</label><input id="localTitle" value="Mein erster RenderFarm-Clip" maxlength="120"></div><div class="formfield"><label>Bewegung / Regie</label><textarea id="localPrompt">Langsame Kamerafahrt, Motiv und Kleidung beibehalten, keine zusätzlichen Figuren.</textarea></div><div class="formfield"><label>Referenzbild (PNG/JPG/WebP)</label><input id="localImage" type="file" accept="image/png,image/jpeg,image/webp"></div></div><div><div class="formfield"><label>Modell / Workflow</label><select id="localProfile"><option value="wan22_5b">Wan 2.2 5B – speicherschonender Test</option><option value="wan21_gguf">Wan 2.1 GGUF – Legacy</option></select></div><div class="formfield"><label>Cliplänge</label><select id="localDuration"><option value="5">5 Sekunden</option><option value="3">3 Sekunden</option><option value="10">10 Sekunden · anspruchsvoll</option><option value="2">2 Sekunden</option></select></div><div class="notice">Vorher „ComfyUI / Modelle prüfen“. Ein echter Videorender kann deutlich länger dauern als die Cliplänge. Modellpakete und ComfyUI-Start im Menü „Modelle & Installation“.</div><p class="actions"><button class="btn primary" id="localSubmit" onclick="submitLocalJob()">▷ Lokalen Videoauftrag starten</button><span id="localMessage" class="sub"></span></p></div></div></div></section>
@@ -378,6 +388,18 @@
  <div id="resultPreviewMeta" class="result-meta sub"></div>
  <div class="actions" id="resultPreviewActions"></div>
  <p class="sub" id="resultPreviewNote" role="status"></p>
+ <details id="resultReview" class="well hide">
+  <summary><b>Qualitätsprüfung &amp; Lernjournal</b></summary>
+  <p class="sub" id="reviewStatus" role="status"></p>
+  <fieldset id="reviewFields" disabled style="border:0;padding:0;margin:0;min-width:0">
+   <div class="grid2"><div class="formfield"><label for="review_motif">Motiv / Figur erkennbar</label><select id="review_motif"><option value="0">Nicht bewertet</option><option value="1">1 / 5</option><option value="2">2 / 5</option><option value="3">3 / 5</option><option value="4">4 / 5</option><option value="5">5 / 5</option></select></div><div class="formfield"><label for="review_motion">Natürliche Bewegung</label><select id="review_motion"><option value="0">Nicht bewertet</option><option value="1">1 / 5</option><option value="2">2 / 5</option><option value="3">3 / 5</option><option value="4">4 / 5</option><option value="5">5 / 5</option></select></div><div class="formfield"><label for="review_direction">Regie umgesetzt</label><select id="review_direction"><option value="0">Nicht bewertet</option><option value="1">1 / 5</option><option value="2">2 / 5</option><option value="3">3 / 5</option><option value="4">4 / 5</option><option value="5">5 / 5</option></select></div><div class="formfield"><label for="review_artifacts">Frei von störenden Artefakten</label><select id="review_artifacts"><option value="0">Nicht bewertet</option><option value="1">1 / 5</option><option value="2">2 / 5</option><option value="3">3 / 5</option><option value="4">4 / 5</option><option value="5">5 / 5</option></select></div></div>
+   <div class="formfield"><label for="reviewNotes">Was ist gelungen / aufgefallen?</label><textarea id="reviewNotes" maxlength="1200" rows="2"></textarea></div>
+   <div class="formfield"><label for="reviewCorrection">Korrektur für den nächsten Versuch</label><textarea id="reviewCorrection" maxlength="1200" rows="2"></textarea></div>
+   <label><input id="reviewApproved" type="checkbox"> Für die projektbezogene Trainingsauswahl freigeben</label>
+   <p class="sub" id="reviewEligibility">Alle vier Kriterien mindestens 4/5. Keine automatische Modelländerung.</p>
+   <button class="btn primary" type="button" onclick="saveResultReview()">Bewertung speichern</button>
+  </fieldset>
+ </details>
 </dialog>
 <div class="overlay" id="graphicOverlay"><div class="dialog"><button class="btn dialog-close" onclick="document.getElementById('graphicOverlay').classList.remove('on')">✕ Schließen</button><img id="bigGraphic" alt="Infografik"></div></div>
 <script>
@@ -699,12 +721,12 @@ async function loadResults(page=resultPage){
   $('resultStatus').textContent=!d.connected?'Keine Farm verbunden.':d.total+' passende abgeschlossene Aufträge';
   $('resultPageLabel').textContent='Seite '+resultPage+' von '+resultPages;
   $('resultPrev').disabled=resultPage<=1;$('resultNext').disabled=resultPage>=resultPages;
-  $('resultCards').innerHTML=d.results.length?d.results.map(r=>'<article class="result-card"><div class="result-kind"><span>'+ (r.media_type==='video'?'▶':'≡')+'</span>'+ (r.media_type==='video'?'Video':'NAS-Testbericht')+'</div><h3>'+escapeHtml(r.title)+'</h3><div class="sub">'+escapeHtml(resultSubtitle(r))+'</div><div class="sub">'+escapeHtml(resultDetails(r))+'</div>'+(r.available?'<div class="result-file">'+escapeHtml(r.download_name)+'</div>':'')+'<div class="actions">'+resultButtons(r)+'</div></article>').join(''):'<div class="result-empty">'+(d.connected?'Keine passenden bestätigten Ergebnisse in dieser Farm. Prüfe bei Bedarf den Filter oder die aktive Farm unter Rolle & Speicher.':'Verbinde zuerst eine Farm unter Rolle & Speicher.')+'</div>';
+  $('resultCards').innerHTML=d.results.length?d.results.map(r=>'<article class="result-card"><div class="result-kind"><span>'+ (r.media_type==='video'?'▶':'≡')+'</span>'+ (r.media_type==='video'?'Video':'NAS-Testbericht')+'</div><h3>'+escapeHtml(r.title)+'</h3><div class="sub">'+escapeHtml(resultSubtitle(r))+'</div><div class="sub">'+escapeHtml(resultDetails(r))+'</div>'+(r.review_label?'<div class="sub">'+escapeHtml(r.review_label)+'</div>':'')+(r.available?'<div class="result-file">'+escapeHtml(r.download_name)+'</div>':'')+'<div class="actions">'+resultButtons(r)+'</div></article>').join(''):'<div class="result-empty">'+(d.connected?'Keine passenden bestätigten Ergebnisse in dieser Farm. Prüfe bei Bedarf den Filter oder die aktive Farm unter Rolle & Speicher.':'Verbinde zuerst eine Farm unter Rolle & Speicher.')+'</div>';
  }catch(e){if(generation===resultRequest){$('resultStatus').textContent='Ergebnisse konnten nicht geladen werden: '+e.message;$('resultCards').innerHTML=''}}
 }
 function syncResultGallery(d){
  const root=d.config?.shared_root||'',fingerprint=(d.jobs||[]).filter(j=>statusOf(j)==='DONE').map(j=>j.id+':'+(j.status?.output||'')).sort().join('|');
- if(root!==resultRoot){resultRoot=root;resultRequest++;resultPreviewRequest++;resultPage=1;$('resultCards').innerHTML='';$('resultQuery').value='';if($('resultPreview').open)$('resultPreview').close();resultDoneFingerprint=fingerprint;if(activePage==='results')void loadResults(1);return}
+ if(root!==resultRoot){learningRequest++;learningRows=[];$('learningProject').replaceChildren(new Option('Projekt wählen …',''));$('learningDownload').disabled=true;$('learningSummary').textContent='';if($('learningPanel').open)void loadLearningProjects();resultRoot=root;resultRequest++;resultPreviewRequest++;resultPage=1;$('resultCards').innerHTML='';$('resultQuery').value='';if($('resultPreview').open)$('resultPreview').close();resultDoneFingerprint=fingerprint;if(activePage==='results')void loadResults(1);return}
  if(fingerprint!==resultDoneFingerprint){resultDoneFingerprint=fingerprint;if(activePage==='results'&&!$('resultPreview').open)void loadResults()}
 }
 async function openResultPreview(id){
@@ -730,9 +752,68 @@ async function openResultPreview(id){
    video.onerror=()=>{$('resultPreviewNote').textContent='Dieses Format kann hier nicht abgespielt werden. Bitte herunterladen und im lokalen Player öffnen.'};
   }
   if(!dialog.open)dialog.showModal();
+  $('resultReview').open=false;$('resultReview').classList.toggle('hide',r.media_type!=='video');
+  reviewContext=null;
+  if(r.media_type==='video')void loadResultReview(r.id,request,root);
  }catch(e){const target=activePage==='results'?$('resultStatus'):$('jobActionMessage');target.textContent='Ergebnis nicht verfügbar: '+e.message}
 }
-$('resultPreview').addEventListener('close',()=>{resultPreviewRequest++;const player=$('resultPlayer');for(const v of player.querySelectorAll('video')){v.pause();v.removeAttribute('src');v.load()}player.replaceChildren();if(activePage==='results')void loadResults()});
+$('resultPreview').addEventListener('close',()=>{resultPreviewRequest++;reviewContext=null;const player=$('resultPlayer');for(const v of player.querySelectorAll('video')){v.pause();v.removeAttribute('src');v.load()}player.replaceChildren();if(activePage==='results')void loadResults()});
+const reviewCriteria=['motif','motion','direction','artifacts'];
+let reviewContext=null,learningRows=[],learningRequest=0;
+function reviewStillCurrent(ctx){return reviewContext===ctx&&ctx.request===resultPreviewRequest&&ctx.root===(last?.config?.shared_root||'')&&$('resultPreview').open}
+function displayReview(r){
+ for(const k of reviewCriteria)$('review_'+k).value=String(r.ratings[k]||0);
+ $('reviewNotes').value=r.notes||'';$('reviewCorrection').value=r.correction||'';
+ $('reviewApproved').checked=r.approved;$('reviewApproved').disabled=!r.eligible;
+ $('reviewEligibility').textContent=(r.eligible?'Alle vier Kriterien mindestens 4/5. Keine automatische Modelländerung.':r.reason+' Bewertung ohne Trainingsfreigabe möglich.');
+ if(!r.eligible)$('reviewApproved').checked=false;
+ $('reviewFields').disabled=false;
+ $('reviewStatus').textContent=r.updated?'Zuletzt gespeichert von '+r.reviewer+' · '+new Date(r.updated).toLocaleString():'Noch nicht bewertet.';
+}
+async function loadResultReview(id,request,root){
+ const ctx={id,request,root,revision:''};reviewContext=ctx;
+ $('reviewFields').disabled=true;$('reviewStatus').textContent='Bewertung wird geladen …';
+ try{const d=await api('/api/learning/review?id='+encodeURIComponent(id));
+  if(!reviewStillCurrent(ctx))return;ctx.revision=d.review.revision;displayReview(d.review);
+ }catch(e){if(reviewStillCurrent(ctx))$('reviewStatus').textContent='Lernjournal nicht verfügbar: '+e.message}
+}
+async function saveResultReview(){
+ const ctx=reviewContext;if(!ctx||!reviewStillCurrent(ctx))return;
+ const ratings=Object.fromEntries(reviewCriteria.map(k=>[k,Number($('review_'+k).value)]));
+ if($('reviewApproved').checked&&Math.min(...Object.values(ratings))<4){$('reviewStatus').textContent='Für die Trainingsauswahl müssen alle Kriterien mindestens 4/5 erreichen.';return}
+ $('reviewFields').disabled=true;$('reviewStatus').textContent='Bewertung wird gespeichert …';
+ try{const d=await api('/api/learning/review','POST',{job_id:ctx.id,ratings,notes:$('reviewNotes').value,correction:$('reviewCorrection').value,approved:$('reviewApproved').checked,revision:ctx.revision});
+  if(!reviewStillCurrent(ctx))return;ctx.revision=d.review.revision;displayReview(d.review);$('reviewStatus').textContent='Gespeichert · '+d.review.reviewer;
+  if($('learningPanel').open)void loadLearningProjects();
+ }catch(e){if(reviewStillCurrent(ctx)){$('reviewStatus').textContent='Nicht gespeichert: '+e.message;$('reviewFields').disabled=false}}
+}
+function showLearningProject(){
+ const d=learningRows.find(p=>p.id===$('learningProject').value);
+ $('learningDownload').disabled=!d||d.id==='_unassigned'||!d.approved;
+ $('learningSummary').textContent=d?d.reviewed+' Bewertungsnotizen · '+d.approved+' freigegebene Beispiele (Dateien werden beim Export erneut geprüft).':learningRows.length?'Bitte ein Projekt auswählen.':'Noch keine Bewertungen in dieser Farm.';
+}
+async function loadLearningProjects(){
+ const request=++learningRequest,root=last?.config?.shared_root||'',selected=$('learningProject').value;
+ $('learningDownload').disabled=true;$('learningProject').disabled=true;$('learningSummary').textContent='Lernjournal wird geladen …';
+ try{const d=await api('/api/learning/projects');if(request!==learningRequest||root!==(last?.config?.shared_root||''))return;
+  learningRows=d.projects;const select=$('learningProject');select.replaceChildren(new Option('Projekt wählen …',''));
+  for(const p of learningRows)select.add(new Option(p.name+(p.persona?' · '+p.persona:'')+(p.id==='_unassigned'?'':' · '+p.id.slice(0,8)),p.id));
+  if(learningRows.some(p=>p.id===selected))select.value=selected;else if(learningRows.length===1)select.value=learningRows[0].id;
+  select.disabled=false;showLearningProject();
+ }catch(e){if(request===learningRequest){learningRows=[];$('learningSummary').textContent='Lernjournal nicht verfügbar: '+e.message}}
+}
+async function downloadLearningManifest(){
+ const pid=$('learningProject').value,root=last?.config?.shared_root||'',request=learningRequest;
+ if(!pid||pid==='_unassigned')return;
+ $('learningDownload').disabled=true;$('learningProject').disabled=true;$('learningSummary').textContent='Freigegebene Dateien werden geprüft …';
+ try{const d=await api('/api/learning/manifest','POST',{project_id:pid});
+  if(request!==learningRequest||root!==(last?.config?.shared_root||''))return;
+  const blob=new Blob([JSON.stringify(d.manifest,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=d.filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  $('learningSummary').textContent=d.manifest.accepted_count+' geprüfte Beispiele im Manifest · '+d.manifest.excluded.length+' ausgeschlossen. '+(d.manifest.groups.some(g=>g.warning)?'Mindestens einer Workflow-Gruppe fehlen Trainings- oder Validierungsbeispiele. ':'')+'Keine Mediendateien kopiert.';
+ }catch(e){if(request===learningRequest)$('learningSummary').textContent='Kein Manifest: '+e.message}
+ finally{if(request===learningRequest&&root===(last?.config?.shared_root||'')){$('learningProject').disabled=false;$('learningDownload').disabled=false}}
+}
 function galleryNote(message){const dialog=$('resultPreview');(dialog.open?$('resultPreviewNote'):activePage==='results'?$('resultStatus'):$('jobActionMessage')).textContent=message}
 async function openResultFolder(id){try{const d=await api('/api/result/open-folder','POST',{job_id:id});galleryNote(d.note)}catch(e){galleryNote('Ordner nicht geöffnet: '+e.message)}}
 async function archiveResult(id,button){

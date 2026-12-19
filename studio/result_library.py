@@ -67,7 +67,8 @@ def describe(shared,root,job,status,cache=None):
         archive_name=result_export_name(job,status,p.suffix,meta)
         download=result_export_name(job,status,p.suffix,meta,include_project=True)
     except (OSError,ValueError) as exc:reason=str(exc)[:180]
-    return {'id':job['id'],'title':str(job.get('title') or 'Auftrag')[:120],
+    from farm_learning import review_label
+    return {'review_label':review_label(root,job) if media=='video' else '', 'id':job['id'],'title':str(job.get('title') or 'Auftrag')[:120],
             'project_id':job.get('project_id') if safe_id(job.get('project_id')) else None,**meta,
             'project_folder':project_folder(job,meta),'shot_id':str(job.get('shot_id') or '')[:55],
             'media_type':media,'format':Path(filename).suffix.lstrip('.'),'available':available,

@@ -8,3 +8,5 @@
 - Neue interne Ergebnisnamen enthalten Datum, Shot und Auftragsname (bestehendes ID-kompatibles Format bleibt erhalten). Projekt-/Persona-Informationen werden beim Einreihen gespeichert.
 - Archivkopien in nachvollziehbaren Projekt-/Datumsordnern mit lesbaren Namen, ohne bestehende Ergebnisse zu überschreiben oder umzubenennen.
 - Build und Windows-Abnahme stehen noch aus.
+- Kompakte Qualitätsprüfung direkt in der Videovorschau: vier manuelle Kriterien, Korrektur- und Lernnotizen, projektbezogene Auswahl (ab 4/5).
+- Gemeinsames Lernjournal und datensparsames Manifest mit getrennten Workflow-Gruppen, geprüften Dateihashes und gruppiertem Train-/Validierungs-Split. Kein automatisches GPU-Training.

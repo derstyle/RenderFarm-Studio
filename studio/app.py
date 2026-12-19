@@ -13,6 +13,7 @@ from model_library import ModelLibrary
 from model_requirements import inventory,assess
 from desktop_dialog import pick_folder,pick_model_file
 from result_library import list_results,get_result,byte_range,MIME
+from farm_learning import review_get,review_save,learning_projects,dataset_manifest
 from storage import PROVIDERS,ARCHIVE_TYPES,archive_target,test_farm,export_video,capacity
 from farm_setup import inspect_base,prepare_base,farm_key
 from farm_social import create_farm,join_farm,profile,leave_farm,list_members,list_model_members,list_messages,send_message,write_presence,mark_offline,save_farm_profile
@@ -438,6 +439,13 @@ class Handler(BaseHTTPRequestHandler):
             h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'monitor_job':WORKER.monitor_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.25-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
+        if path in ('/api/learning/review','/api/learning/projects'):
+            try:
+                root=CONFIG.get('shared_root','')
+                if path.endswith('/projects'):return respond(self,200,{'projects':learning_projects(root)})
+                q=parse_qs(urlparse(self.path).query)
+                return respond(self,200,{'review':review_get(root,q.get('id',[''])[0])})
+            except (OSError,ValueError,TypeError) as exc:return respond(self,400,{'error':str(exc)[:240]})
         if path=='/api/results':
             q=parse_qs(urlparse(self.path).query)
             try:
@@ -758,6 +766,14 @@ class Handler(BaseHTTPRequestHandler):
                     'note':('Farm wiedererkannt und verbunden. Bestehende Daten wurden nicht verändert.' if found and found['status']=='existing' else 'Farm-Struktur eingerichtet. Keine vorhandenen Daten gelöscht.')})
             if path=='/api/storage-test':
                 return respond(self,200,{'result':test_farm(CONFIG.get('shared_root',''))})
+            if path=='/api/learning/review':
+                if not isinstance(payload,dict):raise ValueError('Ungültiges Lernjournal.')
+                return respond(self,200,{'review':review_save(CONFIG.get('shared_root',''),payload.get('job_id'),
+                    payload.get('ratings'),payload.get('notes'),payload.get('correction'),payload.get('approved'),
+                    (self._user() or {}).get('name',''),payload.get('revision'))})
+            if path=='/api/learning/manifest':
+                if not isinstance(payload,dict):raise ValueError('Ungültige Projektauswahl.')
+                return respond(self,200,dataset_manifest(CONFIG.get('shared_root',''),payload.get('project_id')))
             if path=='/api/result/open-folder':
                 result,_=get_result(CONFIG.get('shared_root',''),str(payload.get('job_id','')))
                 if platform.system()=='Windows':subprocess.Popen(['explorer.exe','/select,'+str(result)])

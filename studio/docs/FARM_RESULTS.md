@@ -35,3 +35,29 @@ Er behauptet nicht, dass andere Farmen oder manuell verschobene Dateien leer
 sind. Bereits gelöschte Aufträge kann RenderFarm nicht wiederherstellen.
 Bild- und Audio-Generierung werden erst mit den entsprechenden geprüften
 Renderadaptern unterstützt; reine Projektimporte sind noch keine Ergebnisse.
+
+## Lernjournal und Trainingsvorbereitung
+
+1. Fertigen Clip in **Ergebnisse → Ansehen** abspielen.
+2. **Qualitätsprüfung & Lernjournal** aufklappen: Motiv, Bewegung, Regie und
+   Artefaktfreiheit bewerten (1–5, 0 = nicht bewertet), Notizen und Korrekturen
+   für den nächsten Versuch erfassen. Speichern. Alle Farm-Mitglieder sehen
+   dieselbe zuletzt gespeicherte Prüfung samt Anzeigename.
+3. Nur bewusst ausgewählte gute Beispiele mit mindestens 4/5 in jeder Kategorie
+   freigeben. Ein zugeordnetes Projekt, die ursprüngliche Bildreferenz und
+   eine vorhandene MP4/WebM-Datei sind erforderlich. Einzelaufträge können
+   bewertet, aber nicht projektübergreifend für Training ausgewählt werden.
+4. In **Ergebnisse → Lernjournal & Trainingsvorbereitung** ein Projekt wählen
+   und ein Datensatzmanifest herunterladen. Der Export vergleicht SHA-256 der
+   Referenz und des Videos mit der Freigabe. Geänderte oder fehlende Dateien
+   werden ausgeschlossen. Er enthält relative Pfade innerhalb des Farm-
+   Datenordners, Regie, Bewertung und getrennte Workflow-Gruppen.
+   Gleiche Referenzen bleiben im gleichen Train-/Validierungs-Split. Ein
+   Workflow ohne beide Splits wird als unzureichend markiert.
+
+Nur Metadaten werden gespeichert; Medien bleiben am Farm-Speicherort.
+Beim Löschen eines Auftrags bleiben Bewertungsnotizen erhalten, seine
+fehlenden Eingaben/Ergebnisse eignen sich aber nicht mehr für den Export.
+Das Manifest ist Datensatzvorbereitung, **kein ausführbares Training**:
+kein LoRA-Trainer, keine Modelländerungen, keine automatischen
+Promptänderungen und keine Übertragung an externe Dienste.

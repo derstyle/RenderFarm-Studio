@@ -12,6 +12,7 @@ from model_hub import DownloadManager,catalog_public,farm_model_inventory
 from model_library import ModelLibrary
 from model_requirements import inventory,assess
 from desktop_dialog import pick_folder,pick_model_file
+from result_library import list_results,get_result,byte_range,MIME
 from storage import PROVIDERS,ARCHIVE_TYPES,archive_target,test_farm,export_video,capacity
 from farm_setup import inspect_base,prepare_base,farm_key
 from farm_social import create_farm,join_farm,profile,leave_farm,list_members,list_model_members,list_messages,send_message,write_presence,mark_offline,save_farm_profile
@@ -437,28 +438,48 @@ class Handler(BaseHTTPRequestHandler):
             h={**cached_hardware(),'comfy_reachable':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0))['reachable']};data={'config':CONFIG,'hardware':h,'models':recommendations(h),'worker_running':WORKER.running(),'worker_pause_pending':WORKER.running() and WORKER.stop.is_set(),'worker_error':WORKER.last_error,'active_job':WORKER.active_job,'monitor_job':WORKER.monitor_job,'jobs':list_jobs(root),'nodes':list_nodes(root),'members':members,'model_members':list_model_members(root,members),'farm_profile':safe_farm_profile(root),'known_farms':known_farms_public(CONFIG),'chat':list_messages(root),'version':'0.9.25-unified','mode':'PRIVATER COMMUNITY-TEST – LOGIN','comfy':COMFY_MANAGER.status(CONFIG.get('comfy_path',''),CONFIG.get('comfy_port',0)),'model_catalog':catalog_public(discover(CONFIG.get('comfy_path','')),CONFIG.get('shared_models_root','')),'model_download':DOWNLOAD_MANAGER.status(),'storage_capacity':{'farm':capacity(root),'archive':capacity(CONFIG.get('archive_root','')),'models':capacity(model_storage_path())},'storage_providers':PROVIDERS,'support':{'url':SUPPORT_URL,'label':'Dampfrad Labs'},'project_url':PROJECT_URL,'projects':list_projects(root), 'update_notice':current(root),
                  'station_setup':station_setup_status(root)}
             return respond(self,200,data)
+        if path=='/api/results':
+            q=parse_qs(urlparse(self.path).query)
+            try:
+                return respond(self,200,list_results(CONFIG.get('shared_root',''),q.get('q',[''])[0],
+                    q.get('media',['all'])[0],q.get('page',['1'])[0],24,q.get('order',['newest'])[0]))
+            except (OSError,ValueError,TypeError) as exc:return respond(self,400,{'error':str(exc)[:240]})
+        if path=='/api/results/detail':
+            q=parse_qs(urlparse(self.path).query)
+            try:
+                _,meta=get_result(CONFIG.get('shared_root',''),q.get('id',[''])[0])
+                return respond(self,200,{'result':meta})
+            except (OSError,ValueError,TypeError) as exc:return respond(self,404,{'error':str(exc)[:240]})
         if path.startswith('/api/result/'):
+            from urllib.parse import quote
             jid=path.split('/')[-1]
-            if not re.fullmatch(r'[a-f0-9]{32}',jid):return respond(self,400,{'error':'Job-ID ungültig'})
-            root=CONFIG['shared_root']
-            job=next((x for x in list_jobs(root) if x['id']==jid),None)
-            if not job or job.get('kind') not in ('comfy_video','connectivity') or job.get('status',{}).get('state')!='DONE':
-                return respond(self,404,{'error':'Kein bestätigtes Video'})
-            name=job['status'].get('output','')
-            if not valid_result_name(jid,name,video_only=job.get('kind')=='comfy_video'):
-                return respond(self,404,{'error':'Ausgabedatei fehlt'})
-            from farm_core import root_path
-            video=root_path(root)/'outputs'/name
-            if not video.is_file() or video.is_symlink():return respond(self,404,{'error':'Ergebnisdatei nicht vorhanden'})
-            mime={'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.gif':'image/gif','.txt':'text/plain; charset=utf-8'}[video.suffix]
-            self.send_response(200)
-            self.send_header('Content-Type',mime)
-            self.send_header('X-Content-Type-Options','nosniff')
-            self.send_header('Content-Length',str(video.stat().st_size))
-            self.send_header('Content-Disposition','attachment; filename="'+name+'"')
-            self.end_headers()
-            with video.open('rb') as f:
-                while chunk:=f.read(1024*1024):self.wfile.write(chunk)
+            try:
+                result,meta=get_result(CONFIG.get('shared_root',''),jid)
+                stream=result.open('rb')
+                size=os.fstat(stream.fileno()).st_size
+            except (OSError,ValueError,TypeError) as exc:return respond(self,404,{'error':str(exc)[:240]})
+            with stream:
+                try:start,end,partial=byte_range(self.headers.get('Range'),size)
+                except ValueError:
+                    self.send_response(416);self.send_header('Content-Range',f'bytes */{size}')
+                    self.send_header('Content-Length','0');self.end_headers();return
+                inline=parse_qs(urlparse(self.path).query).get('inline',['0'])[0]=='1'
+                length=end-start+1
+                self.send_response(206 if partial else 200)
+                self.send_header('Content-Type',MIME[result.suffix.lower()])
+                self.send_header('X-Content-Type-Options','nosniff')
+                self.send_header('Cache-Control','private, no-store')
+                self.send_header('Accept-Ranges','bytes')
+                self.send_header('Content-Length',str(length))
+                self.send_header('Content-Disposition',('inline' if inline else 'attachment')+"; filename*=UTF-8''"+quote(meta['download_name'],safe=''))
+                if partial:self.send_header('Content-Range',f'bytes {start}-{end}/{size}')
+                self.end_headers();stream.seek(start)
+                try:
+                    while length:
+                        chunk=stream.read(min(length,1024*1024))
+                        if not chunk:break
+                        self.wfile.write(chunk);length-=len(chunk)
+                except (BrokenPipeError,ConnectionResetError):pass
             return
         if path=='/api/storage-providers':return respond(self,200,{'providers':PROVIDERS,'archive_root':CONFIG.get('archive_root',''),'archive_type':CONFIG.get('archive_type','local'),'farm_capacity':capacity(CONFIG.get('shared_root',''))})
         if path=='/api/model-library':
@@ -737,6 +758,12 @@ class Handler(BaseHTTPRequestHandler):
                     'note':('Farm wiedererkannt und verbunden. Bestehende Daten wurden nicht verändert.' if found and found['status']=='existing' else 'Farm-Struktur eingerichtet. Keine vorhandenen Daten gelöscht.')})
             if path=='/api/storage-test':
                 return respond(self,200,{'result':test_farm(CONFIG.get('shared_root',''))})
+            if path=='/api/result/open-folder':
+                result,_=get_result(CONFIG.get('shared_root',''),str(payload.get('job_id','')))
+                if platform.system()=='Windows':subprocess.Popen(['explorer.exe','/select,'+str(result)])
+                elif platform.system()=='Darwin':subprocess.Popen(['open','-R',str(result)])
+                else:subprocess.Popen(['xdg-open',str(result.parent)])
+                return respond(self,200,{'ok':True,'note':'Ergebnisordner geöffnet.'})
             if path=='/api/archive-export':
                 return respond(self,200,{'result':export_video(CONFIG['shared_root'],str(payload.get('job_id','')),CONFIG.get('archive_root',''),CONFIG.get('archive_type','local'))})
             if path=='/api/comfy':

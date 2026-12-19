@@ -123,6 +123,28 @@
 .update-publish-fields .formfield:first-child{flex:1 1 270px;min-width:0}
 #farmUpdateVersions .check-row{flex-wrap:wrap}
 @media(max-width:720px){.aside{overflow:visible}.nav{flex-direction:column;overflow:visible}.nav-section{display:flex;flex-wrap:wrap;gap:4px}.nav button{width:auto;white-space:normal;padding:8px 10px;min-height:42px}.navgroup-divider{margin-top:4px;padding-top:7px!important}}
+.result-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.result-filters .formfield{margin:0;min-width:145px;flex:0 1 175px}
+.result-filters .formfield:first-child{flex:1 1 270px}
+.result-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,295px),1fr));gap:15px;margin-top:18px}
+.result-card{display:flex;flex-direction:column;gap:12px;min-width:0;background:#0d192b;border:1px solid var(--edge);border-radius:11px;padding:16px}
+.result-card h3{margin:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.result-card .sub,.result-card .result-file{overflow-wrap:anywhere}
+.result-card .result-file{color:#92a7bf;font-size:12px;border-top:1px solid var(--edge);padding-top:9px}
+.result-card .actions{margin-top:auto}
+.result-kind{color:#94dbeb;font-size:12px;font-weight:650;display:flex;align-items:center;gap:8px}
+.result-kind span{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#1a3b54;color:#8cecff;font-size:16px}
+.result-pager{justify-content:space-between;margin-top:16px}
+.result-dialog{width:min(920px,94vw);max-height:92vh;color:var(--text);border:1px solid #375877;background:#101c30;border-radius:14px;padding:22px;box-shadow:0 24px 70px #000b}
+.result-dialog::backdrop{background:#000a;backdrop-filter:blur(3px)}
+.result-dialog .hrow{align-items:flex-start;margin-bottom:12px}
+.result-dialog h2{margin:0 0 5px;overflow-wrap:anywhere}
+.result-player{background:#050912;border:1px solid var(--edge);border-radius:10px;display:grid;place-items:center;min-height:180px;overflow:hidden}
+.result-player video,.result-player img{display:block;width:auto;max-width:100%;max-height:58vh;object-fit:contain}
+.result-player video{width:100%;background:#000}
+.result-player pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;width:100%;max-height:48vh;overflow:auto;margin:0}
+.result-meta{display:grid;gap:6px;margin:12px 0;overflow-wrap:anywhere}
+.result-empty{grid-column:1/-1;color:var(--muted);padding:24px;text-align:center;border:1px dashed var(--edge);border-radius:10px}
 </style></head><body>
 <div class="rf-boot" id="rfBoot"><div class="rf-boot-inner"><img src="/assets/icon_256.png" alt="RenderFarm Studio"><strong>RenderFarm Studio</strong><small>Dampfrad Labs · Sitzung wird geprüft …</small></div></div>
 <div class="auth-gate" id="authGate" aria-modal="true" role="dialog" aria-labelledby="authTitle">
@@ -148,6 +170,7 @@
   <div class="nav-section" aria-label="Arbeiten">
     <button data-page="sender" class="active" aria-current="page">▷ &nbsp;Projekte senden</button>
     <button data-page="jobs">▦ &nbsp;Aufträge <span id="navJobCount" class="nav-count">0</span></button>
+    <button data-page="results">▶ &nbsp;Ergebnisse</button>
     <button data-page="worker">▤ &nbsp;Renderstation</button>
     <button data-page="farm">◉ &nbsp;Farm &amp; Team</button>
   </div>
@@ -170,7 +193,7 @@
  <button class="btn ghost auth-logout" id="authLogout" onclick="logoutAccount()" style="display:none">Abmelden</button>
  <button class="btn danger" id="quitRenderFarm" type="button" onclick="quitRenderFarm()" title="RenderFarm-Dienst beenden – laufende Jobs bleiben geschützt">⏻ Beenden</button>
  </div></header>
-<div class="content"><section class="page active" id="sender"><div class="hrow"><div><h1>Sender · Farm-Übersicht</h1><div class="sub">Aufträge erstellen, verteilen und ihre Ergebnisse verfolgen</div></div><button class="btn primary" onclick="selectSenderMedia('video');selectSenderInput('single');document.getElementById('jobTitle').focus()">＋ Neuen Auftrag erstellen</button></div><div class="cards"><div class="card"><label>Aufträge gesamt</label><strong id="jobTotal">–</strong><small>nur echte lokale/verbundene Farmdaten</small></div><div class="card"><label>Offen / Wartet</label><strong id="jobPending">–</strong><small>noch nicht von Station übernommen</small></div><div class="card"><label>Renderstationen</label><strong id="nodeCount">–</strong><small id="nodeCountNote">Online / bekannte Renderstationen</small></div><div class="card"><label>Fertige Aufträge</label><strong id="jobDone">–</strong><small>bestätigte Ergebnisse</small></div></div>
+<div class="content"><section class="page active" id="sender"><div class="hrow"><div><h1>Sender · Farm-Übersicht</h1><div class="sub">Aufträge erstellen, verteilen und ihre Ergebnisse verfolgen</div></div><button class="btn primary" onclick="selectSenderMedia('video');selectSenderInput('single');document.getElementById('jobTitle').focus()">＋ Neuen Auftrag erstellen</button></div><div class="cards"><div class="card"><label>Aufträge gesamt</label><strong id="jobTotal">–</strong><small>nur echte lokale/verbundene Farmdaten</small></div><div class="card"><label>Offen / Wartet</label><strong id="jobPending">–</strong><small>noch nicht von Station übernommen</small></div><div class="card"><label>Renderstationen</label><strong id="nodeCount">–</strong><small id="nodeCountNote">Online / bekannte Renderstationen</small></div><div class="card"><label>Fertige Aufträge</label><strong id="jobDone">–</strong><small>bestätigte Ergebnisse</small><button class="btn ghost" style="margin-top:8px" onclick="navigate('results')">Ergebnisse öffnen</button></div></div>
 <div class="panel sender-create-head" id="senderCreateHead">
   <div class="sender-head-row"><div><h2>Neuen Auftrag vorbereiten</h2><p class="sub">Was erzeugen? Welche Eingaben? Welches Ausgabeformat? Danach nur die passenden Felder bearbeiten.</p></div><span class="pill">Studio · Beta-Workflow</span></div>
   <div class="sender-switch-layout">
@@ -207,10 +230,25 @@
 <div class="panel"><h2>Renderstationen &amp; Anbindung</h2><p class="sub"><button class="btn" onclick="navigate('jobs')">▦ Auftragsliste öffnen</button></p><div id="senderNodes" class="well">Noch keine bestätigten Stationsmeldungen.</div><p class="actions"><button class="btn ghost" onclick="navigate('farm')">Farm &amp; Team öffnen</button></p></div></div>
 
 </section>
-<section class="page" id="jobs"><div class="hrow"><div><h1>Aufträge &amp; Ergebnisse</h1><div class="sub">Gemeinsame Warteschlange für Sender, Renderstation und Solo · alle Jobs an einem Ort</div></div><button class="btn" onclick="refresh()">↻ Status aktualisieren</button></div>
+<section class="page" id="jobs"><div class="hrow"><div><h1>Aufträge</h1><div class="sub">Gemeinsame Warteschlange für Sender, Renderstation und Solo · alle Jobs an einem Ort</div></div><div class="actions"><button class="btn primary" onclick="navigate('results')">▶ Ergebnisse ansehen</button><button class="btn" onclick="refresh()">↻ Status aktualisieren</button></div></div>
 <div class="panel"><div id="jobFarmIdentity" class="queue-identity" role="status">Gemeinsame Farm und Stationsmeldungen werden geprüft …</div><div class="actions job-filters"><label for="jobFilter" class="sub">Anzeigen:</label><select id="jobFilter" onchange="last&&renderJobTable(last)" aria-label="Aufträge filtern"><option value="all">Alle Aufträge</option><option value="mine">Meine Renderstation</option><option value="failed">Fehler und Abbrüche</option><option value="pending">Offen / Läuft</option><option value="done">Abgeschlossen</option></select><span id="jobCountVisible" class="sub"></span></div>
 <p class="sub">Storno bricht den eigenen Prompt gezielt ab, sofern ComfyUI das unterstützt. Ältere Engines: lokalen Prompt in ComfyUI stoppen und Überwachung abschließen. Verwaiste Stornos lassen sich nach bestätigtem Renderstopp abschließen. <b>Entfernen</b> ist nur bei abgeschlossenen, fehlerhaften oder abgebrochenen Jobs möglich und löscht ausschließlich die zugehörigen Farm-Dateien. Kein Eingriff in ComfyUI-Modelle oder andere Jobs.</p>
 <div class="gridjob"><table class="table"><thead><tr><th>Auftrag</th><th>Status</th><th>Station</th><th>Fortschritt</th><th>Laufzeit</th><th>Letzte Meldung</th><th>Aktionen</th></tr></thead><tbody id="jobRows"><tr><td colspan="7" class="muted">Noch keine Aufträge in dieser Farm.</td></tr></tbody></table></div><p id="jobActionMessage" class="sub" role="status"></p></div></section>
+<section class="page" id="results">
+ <div class="hrow"><div><h1>Ergebnisse</h1><div class="sub">Fertige Medien und Testberichte aus dieser Farm</div></div><button class="btn" onclick="loadResults()">↻ Aktualisieren</button></div>
+ <div class="panel">
+  <form class="result-filters" onsubmit="event.preventDefault();loadResults(1)">
+   <div class="formfield"><label for="resultQuery">Suchen</label><input id="resultQuery" placeholder="Projekt, Persona, Shot, Station …" maxlength="180"></div>
+   <div class="formfield"><label for="resultMedia">Medientyp</label><select id="resultMedia" onchange="loadResults(1)"><option value="all">Alle Ergebnisse</option><option value="video">Videos</option><option value="test">NAS-Testberichte</option></select></div>
+   <div class="formfield"><label for="resultSort">Sortieren</label><select id="resultSort" onchange="loadResults(1)"><option value="newest">Neueste zuerst</option><option value="oldest">Älteste zuerst</option></select></div>
+   <button class="btn primary" type="submit">Suchen</button>
+  </form>
+  <div class="sub" id="resultStatus" role="status" style="margin-top:13px">Ergebnisse werden geladen …</div>
+  <div id="resultCards" class="result-grid"></div>
+  <div class="actions result-pager"><button class="btn" id="resultPrev" onclick="loadResults(resultPage-1)" disabled>← Zurück</button><span id="resultPageLabel" class="sub">Seite 1</span><button class="btn" id="resultNext" onclick="loadResults(resultPage+1)" disabled>Weiter →</button></div>
+  <p class="sub">Archivieren kopiert in dein unter Rolle &amp; Speicher gewähltes Ziel nach Projekt und Auftragsdatum. Das Farm-Original bleibt erhalten. Nur ausdrücklich gelöschte Aufträge und deren eigene Farm-Dateien werden entfernt. <a href="https://github.com/derstyle/RenderFarm-Studio/blob/main/studio/docs/FARM_RESULTS.md" target="_blank" rel="noopener noreferrer">Mehr zur Ergebnisablage ↗</a></p>
+ </div>
+</section>
 <section class="page" id="worker"><div class="hrow"><div><h1>Renderstation · GPU &amp; lokale Produktion</h1><div class="sub">Diesen Rechner prüfen, für Jobs freigeben und Videotests nachvollziehbar durchführen</div></div><button class="btn" id="workerBadge" onclick="toggleWorker()" title="Station aktivieren oder pausieren">Station nicht gestartet</button></div><div class="cards"><div class="card"><label>Grafikkarte</label><strong id="gpuName" style="font-size:17px">Nicht erkannt</strong><small id="driverLine">Treiber prüfen</small></div><div class="card"><label>Grafikspeicher</label><strong id="vramNum">–</strong><small>VRAM (sofern Treiber meldet)</small></div><div class="card"><label>System-RAM</label><strong id="ramNum">–</strong><small>Arbeitsspeicher</small></div><div class="card"><label>Lokaler Speicher frei</label><strong id="diskNum">–</strong><small>auf Home-Datenträger</small></div></div><div class="panel"><h2>Bereitschafts-Checkliste</h2><p class="sub">Sehe direkt, was für echte Videos noch fehlt. NAS-Verbindung allein bedeutet nicht renderbereit.</p><div id="stationChecklist" class="checklist"></div><div id="workerComfyGuide" class="well hide" style="margin-top:12px"></div><div id="farmUpdateNotice" class="compact-update" style="display:none"></div></div><div class="grid2"><div class="panel"><h2>Renderstation aktivieren</h2><div id="workerDetail" class="well">Hardware wird geprüft …</div><div class="line"></div><div class="actions"><button class="btn" onclick="checkComfy()">✓ ComfyUI / Modelle prüfen</button>
 <button class="btn primary" onclick="navigate('models')">◈ Modelle &amp; Installation</button><span id="comfyCheck" class="sub">Prüfung noch offen</span></div><p class="actions"><button class="btn primary" id="startWorker" onclick="workerAction('start')">▷ Station starten</button><button class="btn danger" id="stopWorker" onclick="workerAction('stop')">▣ Verarbeitung pausieren</button></p><p class="actions"><button class="btn primary" onclick="navigate('jobs')">▦ Meine und alle Farm-Aufträge anzeigen</button></p><p class="sub">Der Worker rendert mit einem lokal laufenden ComfyUI über den erkannten lokalen Serverport. Als Renderstation startet die Verarbeitung nach Anmeldung automatisch und öffnet bei Bedarf ComfyUI. Eine bewusst gesetzte Pause bleibt auch nach Neustart erhalten. Videoaufträge warten bis ihre Voraussetzungen erfüllt sind. Modelle lassen sich über „Modelle & Installation“ laden. Andere Farmen bleiben unverändert. Pausieren stoppt nur neue Aufträge; ein aktiver ComfyUI-Job läuft sicher zu Ende.</p></div><div class="panel"><h2>Empfohlene Modelle · anhand der Hardware</h2><div class="model-grid" id="modelGrid"></div></div></div><div class="panel"><h2>Video direkt auf dieser Renderstation erstellen</h2><p class="sub">Ohne Sender-Umweg: Referenzbild und Regie eingeben, den lokalen ComfyUI-Workflow wählen und auf <b>Auftrag starten</b> klicken. Der Worker muss aktiviert sein; ein ComfyUI-Server samt Modellgewichten wird separat benötigt.</p><div class="grid2"><div><div class="formfield"><label>Clipname</label><input id="localTitle" value="Mein erster RenderFarm-Clip" maxlength="120"></div><div class="formfield"><label>Bewegung / Regie</label><textarea id="localPrompt">Langsame Kamerafahrt, Motiv und Kleidung beibehalten, keine zusätzlichen Figuren.</textarea></div><div class="formfield"><label>Referenzbild (PNG/JPG/WebP)</label><input id="localImage" type="file" accept="image/png,image/jpeg,image/webp"></div></div><div><div class="formfield"><label>Modell / Workflow</label><select id="localProfile"><option value="wan22_5b">Wan 2.2 5B – speicherschonender Test</option><option value="wan21_gguf">Wan 2.1 GGUF – Legacy</option></select></div><div class="formfield"><label>Cliplänge</label><select id="localDuration"><option value="5">5 Sekunden</option><option value="3">3 Sekunden</option><option value="10">10 Sekunden · anspruchsvoll</option><option value="2">2 Sekunden</option></select></div><div class="notice">Vorher „ComfyUI / Modelle prüfen“. Ein echter Videorender kann deutlich länger dauern als die Cliplänge. Modellpakete und ComfyUI-Start im Menü „Modelle & Installation“.</div><p class="actions"><button class="btn primary" id="localSubmit" onclick="submitLocalJob()">▷ Lokalen Videoauftrag starten</button><span id="localMessage" class="sub"></span></p></div></div></div></section>
 <section class="page" id="models">
@@ -334,6 +372,13 @@
  <p class="lobby-muted">Nach deiner Zustimmung wird ein offizielles GitHub-Releasepaket geprüft, lokal installiert und RenderFarm neu gestartet. Aktive Renderjobs bleiben geschützt. Entwicklungsbuilds ohne offizielles Release weiterhin manuell installieren.</p>
  <div class="actions" style="justify-content:flex-end"><button class="btn ghost" onclick="dismissUpdateNotice()">Später</button><button class="btn" onclick="downloadFarmUpdate()">Nur herunterladen</button><button class="btn primary" id="farmInstallNow" onclick="installFarmUpdate()">Installieren &amp; neu starten</button><button class="btn danger" id="farmAbortInstall" onclick="installFarmUpdate(true)">Renderjob abbrechen &amp; aktualisieren</button></div><p id="farmInstallStatus" class="sub" role="status"></p>
  </div></div>
+<dialog id="resultPreview" class="result-dialog" aria-labelledby="resultPreviewTitle">
+ <div class="hrow"><div><h2 id="resultPreviewTitle">Ergebnis</h2><p class="sub" id="resultPreviewSubtitle"></p></div><button class="btn ghost" type="button" onclick="$('resultPreview').close()">✕ Schließen</button></div>
+ <div id="resultPlayer" class="result-player"></div>
+ <div id="resultPreviewMeta" class="result-meta sub"></div>
+ <div class="actions" id="resultPreviewActions"></div>
+ <p class="sub" id="resultPreviewNote" role="status"></p>
+</dialog>
 <div class="overlay" id="graphicOverlay"><div class="dialog"><button class="btn dialog-close" onclick="document.getElementById('graphicOverlay').classList.remove('on')">✕ Schließen</button><img id="bigGraphic" alt="Infografik"></div></div>
 <script>
 
@@ -526,7 +571,7 @@ function renderStationChecklist(d){let e=$('stationChecklist');if(!e)return;let 
 }
 let autoStationKey='',autoStationBusy=false;
 let last=null,selectedRole='sender',activePage='sender',initialNav=false,updateNoticeKey='';const $=id=>document.getElementById(id);function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))}async function api(path,method='GET',body){let opts={method};if(body!==undefined){opts.headers={'Content-Type':'application/json'};opts.body=JSON.stringify(body)}let r=await fetch(path,opts);let d=await r.json();if(!r.ok)throw Error(d.error||'Verbindungsfehler');return d}
-function navigate(page){const names={sender:['Projekte senden','Projektpakete, Shots und Farm-Steuerung'],jobs:['Aufträge & Ergebnisse','Gemeinsame Jobliste für alle Farmrollen'],worker:['Renderstation – Status','Hardware, Jobs und lokale Produktion'],models:['Modelle & Installation','ComfyUI, Varianten, Downloads & Hardware'],farm:['Farm & Team','Mitglieder, Chat und Farmwechsel'],tools:['Tools & Doku','Wissen, Vergleiche und hilfreiche Werkzeuge'],settings:['Rolle & Speicher','Farm-Ordner, Export und Systemdiagnose'],updates:['Updates','Programmversionen und Farm-Updates']};if(!names[page])return;const changed=activePage!==page;activePage=page;document.querySelectorAll('.page').forEach(e=>e.classList.toggle('active',e.id===page));document.querySelectorAll('.nav button').forEach(e=>{const selected=e.dataset.page===page;e.classList.toggle('active',selected);if(selected)e.setAttribute('aria-current','page');else e.removeAttribute('aria-current')});$('pageTitle').textContent=names[page][0];$('pageSub').textContent=names[page][1];if(changed)window.scrollTo(0,0)}
+function navigate(page){const names={sender:['Projekte senden','Projektpakete, Shots und Farm-Steuerung'],jobs:['Aufträge','Gemeinsame Jobliste für alle Farmrollen'],results:['Ergebnisse','Fertige Medien und Testberichte'],worker:['Renderstation – Status','Hardware, Jobs und lokale Produktion'],models:['Modelle & Installation','ComfyUI, Varianten, Downloads & Hardware'],farm:['Farm & Team','Mitglieder, Chat und Farmwechsel'],tools:['Tools & Doku','Wissen, Vergleiche und hilfreiche Werkzeuge'],settings:['Rolle & Speicher','Farm-Ordner, Export und Systemdiagnose'],updates:['Updates','Programmversionen und Farm-Updates']};if(!names[page])return;const changed=activePage!==page;activePage=page;document.querySelectorAll('.page').forEach(e=>e.classList.toggle('active',e.id===page));document.querySelectorAll('.nav button').forEach(e=>{const selected=e.dataset.page===page;e.classList.toggle('active',selected);if(selected)e.setAttribute('aria-current','page');else e.removeAttribute('aria-current')});$('pageTitle').textContent=names[page][0];$('pageSub').textContent=names[page][1];if(changed)window.scrollTo(0,0);if(page==='results'&&changed)void loadResults(1)}
 document.querySelectorAll('.nav button').forEach(btn=>btn.addEventListener('click',()=>navigate(btn.dataset.page)));
 function chooseRole(role){selectedRole=role;document.querySelectorAll('.role').forEach(e=>e.classList.toggle('selected',e.dataset.role===role));if($('onboarding').classList.contains('on'))inspectSetupFolder()}
 function selectSetupHistory(){if($('setupHistory').value){$('sharedRoot').value=$('setupHistory').value;$('setupCreateNew').checked=false;inspectSetupFolder()}}
@@ -594,7 +639,7 @@ function renderJobTable(d){
    const canFinalize=state==='CANCEL_REQUESTED'&&age>=120&&!busy&&d.active_job!==j.id&&(['sender','solo'].includes(c.role)||(c.role==='worker'&&own));
    const canForce=['PENDING','CLAIMED','RUNNING','CANCEL_REQUESTED'].includes(state)&&(['sender','solo'].includes(c.role)||(c.role==='worker'&&own));
    const canRelease=state==='CANCEL_REQUESTED'&&['worker','solo'].includes(c.role)&&d.monitor_job===j.id&&d.active_job===j.id;
-   let actions=(n.output&&state==='DONE'?`<a class="btn" href="/api/result/${j.id}">${j.kind==='connectivity'?'Testdatei':'Video'}</a> ${j.kind==='comfy_video'?`<button class="btn" onclick="archiveJob('${j.id}')">Archiv</button>`:''}`:'')+
+   let actions=(n.output&&state==='DONE'?`<button class="btn primary" onclick="openResultPreview('${j.id}')">Ansehen</button> <a class="btn" href="/api/result/${j.id}">Download</a> ${j.kind==='comfy_video'?`<button class="btn" onclick="archiveJob('${j.id}')">Archiv</button>`:''}`:'')+
      (canCancel?` <button class="btn danger" ${state==='CANCEL_REQUESTED'?'disabled':''} onclick="cancelJob('${j.id}')">${state==='CANCEL_REQUESTED'?'Storno wartet':'Stornieren'}</button>`:'')+
      (canForce?` <button class="btn danger" onclick="forceCancelJob('${j.id}')">${j.force_cancel_requested?'Sofortabbruch erneut anfordern':'Sofortabbruch'}</button>`:'')+
      (canFinalize?` <button class="btn" onclick="finalizeCancel('${j.id}')">Storno abschließen</button>`:'')+
@@ -628,8 +673,82 @@ async function removeJob(id){
  try{const result=await api('/api/job/remove','POST',{id,confirm_gpu_stopped:unknown});$('jobActionMessage').textContent=result.note||'Auftrag entfernt';await refresh()}
  catch(err){$('jobActionMessage').textContent='Nicht entfernt: '+err.message}
 }
+// Confirmed result library. Separate, on-demand paginated query; media loads only on click.
+let resultPage=1,resultPages=1,resultRequest=0,resultRoot='',resultDoneFingerprint='',resultPreviewRequest=0;
+function resultDate(v){const d=new Date(v);return Number.isNaN(d.getTime())?'Datum unbekannt':d.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})}
+function resultStation(r){return (last?.members||[]).find(m=>m.station===r.station_id)?.name||r.station||'Station unbekannt'}
+function resultSubtitle(r){return [r.project_name|| (r.project_id?'Projekt · '+r.project_id.slice(0,12):'Einzelauftrag'),r.persona_name?'Persona: '+r.persona_name:'',r.shot_id?'Shot '+r.shot_id:''].filter(Boolean).join(' · ')}
+function resultDetails(r){return [resultStation(r),resultDate(r.finished||r.created),r.media_type==='video'?[r.duration_s?r.duration_s+' s':'',r.aspect_ratio||'',r.format?.toUpperCase()||''].filter(Boolean).join(' · '):'NAS-Verbindungstest – kein KI-Video',r.available?(Number(r.bytes)/1048576).toFixed(2)+' MiB':'Datei nicht verfügbar'].filter(Boolean).join(' · ')}
+function resultButtons(r,preview=false){
+ if(!r.available)return '<span class="mini-alert">'+escapeHtml(r.reason||'Ergebnisdatei fehlt')+'</span>';
+ const id=escapeHtml(r.id);
+ return (preview?'':'<button class="btn primary" onclick="openResultPreview(\''+id+'\')">▷ Ansehen</button>')+
+ '<a class="btn" href="/api/result/'+id+'">Herunterladen</a>'+
+ '<button class="btn" onclick="openResultFolder(\''+id+'\')">Ordner öffnen</button>'+
+ (r.media_type==='video'?'<button class="btn" onclick="archiveResult(\''+id+'\',this)">Ins Archiv kopieren</button>':'')+
+ (preview?'<button class="btn danger" onclick="deleteResult(\''+id+'\')">Auftrag löschen</button>':'');
+}
+async function loadResults(page=resultPage){
+ const generation=++resultRequest,root=last?.config?.shared_root||'';
+ $('resultStatus').textContent='Ergebnisse werden geprüft …';$('resultPrev').disabled=true;$('resultNext').disabled=true;
+ const params=new URLSearchParams({q:$('resultQuery').value.trim(),media:$('resultMedia').value,page:String(Math.max(1,page)),order:$('resultSort').value});
+ try{
+  const d=await api('/api/results?'+params);
+  if(generation!==resultRequest||root!==(last?.config?.shared_root||''))return;
+  resultPage=d.page;resultPages=d.pages;
+  $('resultStatus').textContent=!d.connected?'Keine Farm verbunden.':d.total+' passende abgeschlossene Aufträge';
+  $('resultPageLabel').textContent='Seite '+resultPage+' von '+resultPages;
+  $('resultPrev').disabled=resultPage<=1;$('resultNext').disabled=resultPage>=resultPages;
+  $('resultCards').innerHTML=d.results.length?d.results.map(r=>'<article class="result-card"><div class="result-kind"><span>'+ (r.media_type==='video'?'▶':'≡')+'</span>'+ (r.media_type==='video'?'Video':'NAS-Testbericht')+'</div><h3>'+escapeHtml(r.title)+'</h3><div class="sub">'+escapeHtml(resultSubtitle(r))+'</div><div class="sub">'+escapeHtml(resultDetails(r))+'</div>'+(r.available?'<div class="result-file">'+escapeHtml(r.download_name)+'</div>':'')+'<div class="actions">'+resultButtons(r)+'</div></article>').join(''):'<div class="result-empty">'+(d.connected?'Keine passenden bestätigten Ergebnisse in dieser Farm. Prüfe bei Bedarf den Filter oder die aktive Farm unter Rolle & Speicher.':'Verbinde zuerst eine Farm unter Rolle & Speicher.')+'</div>';
+ }catch(e){if(generation===resultRequest){$('resultStatus').textContent='Ergebnisse konnten nicht geladen werden: '+e.message;$('resultCards').innerHTML=''}}
+}
+function syncResultGallery(d){
+ const root=d.config?.shared_root||'',fingerprint=(d.jobs||[]).filter(j=>statusOf(j)==='DONE').map(j=>j.id+':'+(j.status?.output||'')).sort().join('|');
+ if(root!==resultRoot){resultRoot=root;resultRequest++;resultPreviewRequest++;resultPage=1;$('resultCards').innerHTML='';$('resultQuery').value='';if($('resultPreview').open)$('resultPreview').close();resultDoneFingerprint=fingerprint;if(activePage==='results')void loadResults(1);return}
+ if(fingerprint!==resultDoneFingerprint){resultDoneFingerprint=fingerprint;if(activePage==='results'&&!$('resultPreview').open)void loadResults()}
+}
+async function openResultPreview(id){
+ const request=++resultPreviewRequest,root=last?.config?.shared_root||'';
+ try{
+  const d=await api('/api/results/detail?id='+encodeURIComponent(id));
+  if(request!==resultPreviewRequest||root!==(last?.config?.shared_root||''))return;
+  const r=d.result,dialog=$('resultPreview'),player=$('resultPlayer');
+  $('resultPreviewTitle').textContent=r.title;$('resultPreviewSubtitle').textContent=resultSubtitle(r);
+  $('resultPreviewMeta').textContent=resultDetails(r)+' · '+r.download_name;
+  $('resultPreviewActions').innerHTML=resultButtons(r,true);
+  $('resultPreviewNote').textContent=r.archive_relative?'Archivziel nach Kopieren: '+r.archive_relative:'';
+  player.replaceChildren();
+  const url='/api/result/'+r.id+'?inline=1';
+  if(r.media_type==='test'){
+   const report=document.createElement('pre');report.textContent='Bericht wird geladen …';player.append(report);
+   fetch(url,{headers:{Range:'bytes=0-65535'}}).then(res=>{if(!res.ok)throw Error('Bericht nicht verfügbar');return res.text()}).then(t=>{if(request===resultPreviewRequest)report.textContent=t}).catch(e=>{report.textContent=e.message});
+  }else if(r.format==='gif'){
+   const img=document.createElement('img');img.alt=r.title;img.src=url;player.append(img);
+   img.onerror=()=>{$('resultPreviewNote').textContent='Vorschau nicht lesbar. Bitte herunterladen und lokal öffnen.'};
+  }else{
+   const video=document.createElement('video');video.controls=true;video.preload='metadata';video.playsInline=true;video.src=url;player.append(video);
+   video.onerror=()=>{$('resultPreviewNote').textContent='Dieses Format kann hier nicht abgespielt werden. Bitte herunterladen und im lokalen Player öffnen.'};
+  }
+  if(!dialog.open)dialog.showModal();
+ }catch(e){const target=activePage==='results'?$('resultStatus'):$('jobActionMessage');target.textContent='Ergebnis nicht verfügbar: '+e.message}
+}
+$('resultPreview').addEventListener('close',()=>{resultPreviewRequest++;const player=$('resultPlayer');for(const v of player.querySelectorAll('video')){v.pause();v.removeAttribute('src');v.load()}player.replaceChildren();if(activePage==='results')void loadResults()});
+function galleryNote(message){const dialog=$('resultPreview');(dialog.open?$('resultPreviewNote'):activePage==='results'?$('resultStatus'):$('jobActionMessage')).textContent=message}
+async function openResultFolder(id){try{const d=await api('/api/result/open-folder','POST',{job_id:id});galleryNote(d.note)}catch(e){galleryNote('Ordner nicht geöffnet: '+e.message)}}
+async function archiveResult(id,button){
+ if(!last?.config?.archive_root){galleryNote('Zuerst unter Rolle & Speicher ein Archivziel auswählen.');return}
+ if(button)button.disabled=true;galleryNote('Kopiere Ergebnis ins Archiv …');
+ try{const d=await api('/api/archive-export','POST',{job_id:id});galleryNote(d.result.detail+' Speicherort: '+d.result.relative_path)}
+ catch(e){galleryNote('Archivierung: '+e.message)}finally{if(button)button.disabled=false}
+}
+async function deleteResult(id){
+ if(!confirm('Diesen fertigen Auftrag mitsamt seinen Farm-Eingabe-/Ergebnisdateien dauerhaft löschen? Vorher bei Bedarf ins Archiv kopieren. Archivkopien und andere Aufträge bleiben erhalten.'))return;
+ try{const d=await api('/api/job/remove','POST',{id,confirm_gpu_stopped:false});$('resultPreview').close();await refresh();await loadResults();galleryNote(d.note||'Auftrag entfernt.')}
+ catch(e){galleryNote('Nicht entfernt: '+e.message)}
+}
+
 function fillState(d){last=d;finishAuthBoot();checkUpdatePopup(d.update_notice);renderModelHub(d);renderStoragePanel(d);renderCommunity(d);renderProjectInventory(d);renderStationChecklist(d);let c=d.config||{},h=d.hardware||{},jobs=d.jobs||[],nodes=d.nodes||[];$('sideRole').textContent='Rolle: '+({sender:'Sender',worker:'Renderstation',solo:'Solo / Lokal'}[c.role]||'nicht gewählt');const farmType=!c.shared_root?'Keine Farm':/^\\\\/.test(c.shared_root)?'NAS/Netzwerk':/^[A-Za-z]:/.test(c.shared_root)?'Laufwerk (lokal/NAS)': 'Lokaler/Mount-Ordner';
- $('farmState').textContent=c.shared_root?'● '+farmType:'○ Keine Farm';$('farmState').className='pill head-farm'+(c.shared_root?'':' warn');$('jobTotal').textContent=jobs.length;$('jobPending').textContent=jobs.filter(j=>['PENDING','CANCEL_REQUESTED'].includes(statusOf(j))).length;$('nodeCount').textContent=(d.members||[]).filter(n=>['READY','BUSY','ONLINE_NOT_READY','PAUSED'].includes(n.status)).length;$('jobDone').textContent=jobs.filter(j=>statusOf(j)==='DONE').length;renderJobTable(d);
+ $('farmState').textContent=c.shared_root?'● '+farmType:'○ Keine Farm';$('farmState').className='pill head-farm'+(c.shared_root?'':' warn');$('jobTotal').textContent=jobs.length;$('jobPending').textContent=jobs.filter(j=>['PENDING','CANCEL_REQUESTED'].includes(statusOf(j))).length;$('nodeCount').textContent=(d.members||[]).filter(n=>['READY','BUSY','ONLINE_NOT_READY','PAUSED'].includes(n.status)).length;$('jobDone').textContent=jobs.filter(j=>statusOf(j)==='DONE').length;renderJobTable(d);syncResultGallery(d);
 $('gpuName').textContent=h.gpu?.[0]?.name||'Nicht eindeutig erkannt';$('driverLine').textContent=h.gpu?.[0]?.driver?'Treiber: '+h.gpu[0].driver:'Treiber/Hardware prüfen';$('vramNum').textContent=h.gpu?.[0]?.vram_gib?h.gpu[0].vram_gib+' GB':'–';$('ramNum').textContent=h.ram_gib?h.ram_gib+' GB':'–';$('diskNum').textContent=h.home_disk_free_gib!=null?h.home_disk_free_gib+' GB':'–';$('setupHardware').innerHTML=`<div class="check-row"><span>System</span><b>${escapeHtml(h.os)} ${escapeHtml(h.architecture)}</b></div><div class="check-row"><span>GPU</span><b>${escapeHtml(h.gpu?.[0]?.name||'nicht erkannt')}</b></div><div class="check-row"><span>VRAM</span><b>${escapeHtml(h.gpu?.[0]?.vram_gib??'unbekannt')} GB</b></div><div class="check-row"><span>CPU</span><b>${escapeHtml(h.cpu)}</b></div><div class="check-row"><span>RAM</span><b>${escapeHtml(h.ram_gib??'unbekannt')} GB</b></div><div class="check-row"><span>SSD frei</span><b>${escapeHtml(h.home_disk_free_gib??'unbekannt')} GB</b></div>`;
 updateWorkerToggle(d);$('workerDetail').innerHTML=`<div class="check-row"><span>Station</span><b>${escapeHtml(c.station_name||'–')}</b></div><div class="check-row"><span>System</span><b>${escapeHtml(h.os_label||h.os)} ${escapeHtml(h.os_version)}</b></div><div class="check-row"><span>ComfyUI (lokal)</span><b>${escapeHtml(d.comfy?.reachable?d.comfy.url:d.comfy?.rechecking?'Erneute Prüfung':'Nicht erreichbar')}</b></div><div class="check-row"><span>Farm-Ordner</span><b>${c.shared_root?'Eingerichtet':'Nicht verbunden'}</b></div>${d.worker_error?`<div class="mini-alert">${escapeHtml(d.worker_error)}</div>`:''}`;$('startWorker').disabled=d.worker_running||c.role==='sender';$('stopWorker').disabled=!d.worker_running;
 $('modelGrid').innerHTML=(d.models||[]).map(m=>`<article><b>${escapeHtml(m.model)}</b><small>${escapeHtml(m.usage)}</small><div class="mark">${escapeHtml(m.assessment)}</div><small>${escapeHtml(m.note)}</small></article>`).join('');
@@ -642,7 +761,7 @@ function setIdentity(user){
  $('authGate').classList.toggle('hidden',!!user);
  $('authAccount').textContent=user?((user.provider==='google'?'Google · ':'Lokal · ')+(user.name||'Profil')):'';
  $('authLogout').style.display=user?'inline-block':'none';
- if(!user){autoStationKey='';$('onboarding').classList.remove('on');}
+ if(!user){autoStationKey='';$('onboarding').classList.remove('on');resultRequest++;resultRoot='';$('resultCards').innerHTML='';if($('resultPreview').open)$('resultPreview').close();}
 }
 async function ensureIdentity(){
  const status=await api('/api/auth/status');
@@ -921,7 +1040,7 @@ async function refreshActivity(){
   $('startWorker').disabled=a.worker_running||last.config?.role==='sender';$('stopWorker').disabled=!a.worker_running||a.worker_pause_pending;
   $('jobTotal').textContent=(a.jobs||[]).length;$('jobPending').textContent=(a.jobs||[]).filter(j=>['PENDING','CANCEL_REQUESTED'].includes(statusOf(j))).length;
   $('jobDone').textContent=(a.jobs||[]).filter(j=>statusOf(j)==='DONE').length;
-  renderJobTable(last);renderCommunity(last);renderStationOverview(last);const before=farmModelFingerprint;renderFarmModels(last);if(before!==farmModelFingerprint&&activePage==='models')renderModelHub(last);checkUpdatePopup(last.update_notice);
+  renderJobTable(last);syncResultGallery(last);renderCommunity(last);renderStationOverview(last);const before=farmModelFingerprint;renderFarmModels(last);if(before!==farmModelFingerprint&&activePage==='models')renderModelHub(last);checkUpdatePopup(last.update_notice);
  }catch(e){console.warn('Farm-Live-Status nicht erreichbar:',e.message)}finally{activityBusy=false}
 }
 setInterval(refreshActivity,4000);setInterval(()=>{if(!$('onboarding').classList.contains('on'))refresh()},60000);

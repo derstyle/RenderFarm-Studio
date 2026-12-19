@@ -34,7 +34,7 @@ class UnifiedV05(unittest.TestCase):
    (root/'outputs'/filename).write_bytes(b'fake-test-video-content')
    d=storage.export_video(farm,jid,archive)
    self.assertEqual(d['bytes'],23)
-   self.assertEqual((Path(archive)/'RenderFarmStudio-Exports'/filename).read_bytes(),b'fake-test-video-content')
+   self.assertEqual((Path(archive)/d['relative_path']).read_bytes(),b'fake-test-video-content')
    self.assertTrue((root/'outputs'/filename).exists())
    with self.assertRaises(ValueError):storage.export_video(farm,jid,archive)
  def test_archive_rejects_pending_or_invalid_path(self):
@@ -51,3 +51,4 @@ class UnifiedV05(unittest.TestCase):
    with self.assertRaises(ValueError):farm_core.ensure(tmp)
 
 if __name__=='__main__':unittest.main()
+

@@ -47,7 +47,7 @@ class ProjectTransport0924(unittest.TestCase):
   self.assertTrue(repeat['already_exists']);self.assertEqual(repeat['id'],first['id'])
   self.assertFalse(list_jobs(self.root))
   queued=submit_project_shots(self.root,first['id'],worker='sani',aspect_ratio='4:5',render_quality='fast')
-  self.assertEqual(len(queued['created']),1);self.assertEqual(list_jobs(self.root)[0]['station'],'sani')
+  self.assertEqual(len(queued['created']),1);self.assertEqual(list_jobs(self.root)[0]['station'],'sani');self.assertEqual(list_jobs(self.root)[0]['persona_name'],'Valerie');self.assertEqual(list_jobs(self.root)[0]['source_system'],'Postverra')
  def test_wrapped_mixed_media_blocked_without_silent_video_dispatch(self):
   data=self.package(True,True)
   project=json.loads(self.request('/api/project/import',data,'application/zip'))['project']

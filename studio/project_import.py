@@ -138,6 +138,20 @@ def _enrich_project(parent, doc):
     result['blocked_shots']=[x for x in _safe_shots_from_project(parent,True) if not x['ready']]
     return result
 
+def project_result_metadata(root,project_id):
+    """Small identity snapshot for search/archive; compatible with older imports."""
+    if not safe_id(project_id):return {}
+    parent=ensure(root)/'projects'/project_id
+    if parent.is_symlink():return {}
+    doc=load_json(parent/'project.json',{})
+    if not isinstance(doc,dict) or doc.get('id')!=project_id:return {}
+    manifest,_=_project_manifest(parent)
+    raw=manifest.get('persona')
+    persona=raw if isinstance(raw,str) else raw.get('name','') if isinstance(raw,dict) else ''
+    return {'project_name':str(manifest.get('project_name') or manifest.get('name') or doc.get('name') or '')[:120],
+            'persona_name':str(persona or '')[:120],
+            'source_system':str(manifest.get('source_system') or manifest.get('source') or '')[:100]}
+
 def project_shots(root,project_id):
     if not safe_id(project_id):raise ValueError('Projekt-ID ungueltig')
     parent=ensure(root)/'projects'/project_id
@@ -162,6 +176,7 @@ def submit_project_shots(root,project_id,requested=None,worker='auto',profile='w
         shots=[s for s in shots if s['id'] in keys]
     existing={(j.get('project_id'),j.get('shot_id')):j for j in list_jobs(root,limit=1000)}
     created=[];skipped=[];errors=[]
+    labels=project_result_metadata(root,project_id)
     for shot in shots:
         key=(project_id,shot['id'])
         if key in existing:
@@ -171,7 +186,7 @@ def submit_project_shots(root,project_id,requested=None,worker='auto',profile='w
             try:
                 job=create_job(root,shot['title'],shot['prompt'],station=worker,kind='comfy_video',
                     filename=staged['filename'],asset_id=staged['asset_id'],profile=profile,duration=shot['duration_s'],
-                    project_id=project_id,shot_id=shot['id'],aspect_ratio=aspect_ratio,render_quality=render_quality)
+                    project_id=project_id,shot_id=shot['id'],aspect_ratio=aspect_ratio,render_quality=render_quality,**labels)
             except Exception:
                 stage=ensure(root)/'assets'/staged['asset_id']
                 if stage.exists():shutil.rmtree(stage)

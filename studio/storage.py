@@ -61,32 +61,46 @@ def test_farm(shared):
     finally:test.unlink(missing_ok=True)
 
 def export_video(shared,job_id,archive_root,archive_type='local'):
-    from farm_core import safe_id,valid_result_name
-    if not safe_id(job_id): raise ValueError('Job-ID ungültig')
-    root=root_path(shared)
-    status=load_job_state(root/'queue'/job_id) or {}
-    job=load_json(root/'queue'/job_id/'job.json',{}) or {}
-    if job.get('id')!=job_id or job.get('kind')!='comfy_video' or status.get('state')!='DONE':
+    from result_library import get_result
+    src,meta=get_result(shared,job_id)
+    if meta['media_type']!='video':
         raise ValueError('Nur fertige und bestätigte Videojobs können exportiert werden')
-    name=status.get('output','')
-    from pathlib import PurePath
-    import re
-    if not valid_result_name(job_id,name,video_only=True):
-        raise ValueError('Ungültiger Videodateiname')
-    src=root/'outputs'/name
-    if not src.is_file() or not src.stat().st_size:raise ValueError('Ergebnisdatei fehlt')
     archive=archive_target(archive_root,archive_type)
-    folder=archive/'RenderFarmStudio-Exports'
+    dest=archive/Path(meta['archive_relative'])
+    folder=dest.parent
     reject_transfer_path(folder)
-    folder.mkdir(parents=True,exist_ok=True)
-    dest=folder/name
-    if dest.exists(): raise ValueError('Datei liegt bereits im Archiv; nicht überschrieben')
-    temp=folder/(name+'.'+uuid.uuid4().hex+'.partial')
+    # Reject symlinked descendants; no archive copy may escape its chosen root.
+    parent=archive
+    for part in dest.relative_to(archive).parts[:-1]:
+        parent=parent/part
+        if parent.is_symlink():raise ValueError('Unsicherer Archivordner')
+        parent.mkdir(exist_ok=True)
+        if not parent.resolve().is_relative_to(archive):raise ValueError('Unsicherer Archivordner')
+    old=archive/'RenderFarmStudio-Exports'/src.name
+    if old.exists() or dest.exists():raise ValueError('Datei liegt bereits im Archiv; nicht überschrieben')
+    temp=folder/(dest.name+'.'+uuid.uuid4().hex+'.partial')
     try:
-        with src.open('rb') as inp, temp.open('xb') as out:
+        with src.open('rb') as inp,temp.open('xb') as out:
             while block:=inp.read(1024*1024):out.write(block)
             out.flush();os.fsync(out.fileno())
-        if temp.stat().st_size != src.stat().st_size:raise OSError('Archivkopie ist unvollständig')
-        os.replace(temp,dest)
+        expected=src.stat().st_size
+        if temp.stat().st_size!=expected:raise OSError('Archivkopie ist unvollständig')
+        # A hard link publishes atomically without overwriting existing names.
+        # SMB targets may not support links: exclusive creation still prevents
+        # clobbering another export, and a failed copy is removed.
+        try:os.link(temp,dest)
+        except FileExistsError:raise ValueError('Datei liegt bereits im Archiv; nicht überschrieben')
+        except OSError:
+            created=False
+            try:
+                with dest.open('xb') as out:
+                    created=True
+                    with temp.open('rb') as inp:shutil.copyfileobj(inp,out,length=1024**2)
+                    out.flush();os.fsync(out.fileno())
+                if dest.stat().st_size!=expected:raise OSError('Archivkopie ist unvollständig')
+            except Exception:
+                if created:dest.unlink(missing_ok=True)
+                raise
     finally:temp.unlink(missing_ok=True)
-    return {'ok':True,'filename':dest.name,'bytes':dest.stat().st_size,'detail':'Video in das ausdrücklich konfigurierte Archiv kopiert; Original bleibt erhalten.'}
+    return {'ok':True,'filename':dest.name,'relative_path':str(dest.relative_to(archive)),
+            'bytes':dest.stat().st_size,'detail':'Video in das konfigurierte Archiv kopiert; Original bleibt erhalten.'}

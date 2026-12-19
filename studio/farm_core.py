@@ -144,13 +144,31 @@ def _cleanup_notice(root,jid,detail,state=None):
     with notice.open('x',encoding='utf-8') as f:
         json.dump({'id':jid,'requested':utc(),'detail':str(detail)[:260],'status':state or {}},f,ensure_ascii=False)
 
+def name_slug(value,limit=60,fallback='Auftrag'):
+    """Readable ASCII valid on Windows, SMB and Unix; no path components."""
+    title=str(value or '')
+    for a,b in (('ä','ae'),('ö','oe'),('ü','ue'),('Ä','Ae'),('Ö','Oe'),('Ü','Ue'),('ß','ss')):
+        title=title.replace(a,b)
+    slug=re.sub(r'[^A-Za-z0-9]+','-',unicodedata.normalize('NFKD',title).encode('ascii','ignore').decode()).strip('-')[:limit].strip('-') or fallback
+    if slug.upper() in {'CON','PRN','AUX','NUL',*(f'COM{i}' for i in range(1,10)),*(f'LPT{i}' for i in range(1,10))}:slug='RF-'+slug
+    return slug
+
+def result_day(job,status=None):
+    """Stable date in UTC from submitted job, or actual completion for legacy jobs."""
+    for value in (job.get('created'),(status or {}).get('finished'),(status or {}).get('updated')):
+        try:return dt.datetime.fromisoformat(str(value).replace('Z','+00:00')).date().isoformat()
+        except (ValueError,TypeError):pass
+    return 'Datum-unbekannt'
+
 def result_filename(job,suffix):
     jid=job.get('id','')
     if not safe_id(jid):raise ValueError('Ungültige Job-ID')
-    title=str(job.get('title') or 'Auftrag')
-    for a,b in (('ä','ae'),('ö','oe'),('ü','ue'),('Ä','Ae'),('Ö','Oe'),('Ü','Ue'),('ß','ss')):
-        title=title.replace(a,b)
-    slug=re.sub(r'[^A-Za-z0-9]+','-',unicodedata.normalize('NFKD',title).encode('ascii','ignore').decode()).strip('-')[:60].strip('-') or 'Auftrag'
+    # Keep the existing flat, full-ID ownership format for mixed-version clients.
+    # Place date and shot before the title so the short prefix stays useful.
+    day=result_day(job);parts=([day] if day!='Datum-unbekannt' else [])
+    if job.get('shot_id'):parts.append(name_slug(job['shot_id'],18,'Shot'))
+    parts.append(str(job.get('title') or 'Auftrag'))
+    slug=name_slug('-'.join(parts))
     kind='NAS-Test' if suffix=='.txt' else job.get('profile','wan22_5b')
     name=f'RF_{slug}__{jid}__{kind}{suffix}'
     if not valid_result_name(jid,name,video_only=suffix!='.txt'):raise ValueError('Ungültiger Ausgabename')
@@ -163,7 +181,7 @@ def valid_result_name(jid,name,video_only=False):
     test=r'RF_[A-Za-z0-9-]{1,60}__'+jid+r'__NAS-Test\.txt'
     return bool(re.fullmatch(legacy_video+'|'+video,name) or (not video_only and (name==jid[:8]+'_connectivity.txt' or re.fullmatch(test,name))))
 
-def create_job(shared,title,prompt,station='auto',kind='connectivity',filename=None,asset_id=None,profile='wan22_5b',duration=5,project_id=None,shot_id=None,aspect_ratio='16:9',render_quality='balanced'):
+def create_job(shared,title,prompt,station='auto',kind='connectivity',filename=None,asset_id=None,profile='wan22_5b',duration=5,project_id=None,shot_id=None,aspect_ratio='16:9',render_quality='balanced',project_name=None,persona_name=None,source_system=None):
     root=ensure(shared)
     if kind not in ('connectivity','comfy_video'):raise ValueError('Jobtyp unbekannt')
     if station!='auto' and not STATION_RE.fullmatch(str(station)):raise ValueError('Station ungültig')
@@ -183,6 +201,10 @@ def create_job(shared,title,prompt,station='auto',kind='connectivity',filename=N
         staged.rename(root/'assets'/jid)
     doc={'id':jid,'title':title,'prompt':prompt,'station':station,'kind':kind,'filename':filename,
          'profile':profile,'duration_s':duration,'aspect_ratio':aspect_ratio,'render_quality':render_quality,'created':utc(),'state':'PENDING', 'project_id':project_id,'shot_id':shot_id}
+    # Snapshot project labels in the immutable job so completed results retain
+    # their identity even after the imported source project has been removed.
+    if safe_id(project_id):
+        doc.update(project_name=str(project_name or '')[:120],persona_name=str(persona_name or '')[:120],source_system=str(source_system or '')[:100])
     jobfolder=root/'queue'/jid
     atomic_json(jobfolder/'job.json',doc)
     # Duplicate immutable metadata for SMB servers locking job.json during reads.
@@ -202,7 +224,7 @@ def list_jobs(shared,limit=250):
         try:return p.stat().st_mtime
         except OSError:return 0
     for p in sorted((root/'queue').glob('*/job.json'),key=by_mtime,reverse=True)[:limit]:
-        if not safe_id(p.parent.name):continue
+        if not safe_id(p.parent.name) or p.parent.is_symlink() or p.is_symlink():continue
         # Shared SMB files may be temporarily locked by another Windows process.
         doc=load_json(p) or load_json(p.parent/'descriptor.json',{})
         if not isinstance(doc,dict) or doc.get('id')!=p.parent.name:continue
@@ -367,3 +389,4 @@ def retry_pending_cleanup(shared,worker_active=None,limit=3):
             results.append(result)
         except (ValueError,OSError):pass
     return results
+
